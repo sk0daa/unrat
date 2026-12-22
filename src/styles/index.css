@@ -1,0 +1,93 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-app: #09090b;
+  --color-editor: #0c0c0f;
+  --color-side: #101013;
+  --color-panel: #131316;
+  --color-raised: #19191d;
+  --color-line: #252529;
+  --color-line-strong: #37373d;
+  --color-text: #e8e8ec;
+  --color-dim: #9999a3;
+  --color-muted: #666670;
+  --color-faint: #666670;
+  --color-accent: var(--accent, #d5d5dd);
+  --color-critical: #e05b62;
+  --color-warning: #d9a453;
+  --color-info: #7799cc;
+  --color-success: #64ad89;
+  --color-black: #000;
+  --font-sans: "Inter Variable", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", Consolas, monospace;
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --radius-full: 999px;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+}
+
+@layer base {
+  * { border-color: var(--color-line); scrollbar-width: thin; scrollbar-color: #2c2c32 transparent; }
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0; overflow: hidden; background: var(--color-app); color: var(--color-text);
+    font: 13px/1.45 var(--font-sans); -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
+  }
+  button:not(:disabled), [role="button"], select, summary { cursor: default; }
+  button:disabled { opacity: .45; }
+  :focus { outline: none; }
+  :focus-visible { outline: 1px solid var(--color-accent); outline-offset: -1px; }
+  input::placeholder, textarea::placeholder { color: var(--color-faint); }
+  h1, h2, h3 { font-weight: 550; }
+}
+
+@utility selectable { user-select: text; cursor: text; }
+@utility label { font-size: 11px; font-weight: 550; color: var(--color-dim); }
+
+@layer components {
+  .field {
+    height: 28px; padding: 0 9px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-editor);
+    color: var(--color-text); font-size: 12px; user-select: text; transition: border-color .12s;
+  }
+  textarea.field { height: auto; padding: 7px 9px; resize: vertical; line-height: 1.5; }
+  .field:hover { border-color: var(--color-line-strong); }
+  .field:focus { outline: none; border-color: color-mix(in srgb, var(--color-accent) 55%, transparent); }
+  select.field { appearance: auto; color-scheme: dark; padding-right: 4px; }
+  input[type="checkbox"] { accent-color: var(--color-accent); width: 14px; height: 14px; margin: 0; }
+  .row-hover:hover { background: color-mix(in srgb, var(--color-raised) 75%, transparent); }
+}
+
+/* Reduced motion covers CSS here and Framer Motion through MotionConfig. */
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before { animation-duration: 0s !important; transition-duration: 0s !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-motion="system"] *, :root[data-motion="system"] *::before { animation-duration: 0s !important; transition-duration: 0s !important; }
+}
+
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+
+/* Editor decorations */
+.evidence-line { background: color-mix(in srgb, var(--color-warning) 13%, transparent); }
+.evidence-bar { background: var(--color-warning); width: 3px !important; margin-left: 3px; }
+.context-line { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
+.context-bar { background: var(--color-line-strong); width: 3px !important; margin-left: 3px; }
+.link-token { text-decoration: underline; cursor: pointer; }
+
+/* Graph */
+.react-flow { --xy-background-color: transparent; --xy-node-border-radius: 6px; }
+.react-flow__attribution { background: transparent; } .react-flow__attribution a { color: var(--color-muted); }
+.react-flow__minimap { background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 6px; overflow: hidden; }
+.react-flow__edge-path { stroke: #3a3a42; stroke-width: 1.1; transition: stroke .12s, opacity .12s; }
+.edge-in .react-flow__edge-path { stroke: var(--color-info); stroke-width: 1.6; }
+.edge-out .react-flow__edge-path { stroke: var(--color-accent); stroke-width: 1.6; }
+.edge-dim .react-flow__edge-path { opacity: .18; }
+.edge-dashed .react-flow__edge-path { stroke-dasharray: 4 3; }

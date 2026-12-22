@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+build/
+.gradle/
+src-tauri/resources/runtime/
+src-tauri/resources/engine/
+src-tauri/resources/THIRD-PARTY-NOTICES.txt
+src-tauri/gen/
+release/
+*.log
