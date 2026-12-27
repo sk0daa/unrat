@@ -27,6 +27,8 @@ function add(group, name, licence, folder) {
 const java = [
   [/^asm(-\w+)?-\d/, "BSD-3-Clause, https://asm.ow2.io/license.html"],
   [/^vineflower-/, "Apache-2.0, https://github.com/Vineflower/vineflower (modified for UNRAT: decompiling can be stopped safely)"],
+  [/^dex-/, "Apache-2.0, https://github.com/ThexXTURBOXx/dex2jar"],
+  [/^iced-x86/, "MIT, https://github.com/icedland/iced"],
   [/^jackson-/, "Apache-2.0, https://github.com/FasterXML/jackson"],
 ];
 for (const jar of readdirSync(join(root, "src-tauri", "resources", "engine"))) {

@@ -23,7 +23,7 @@ if (!isJava21(runtime) || process.argv.includes("--runtime")) {
   const jdk = await findJdk();
   rmSync(runtime, { recursive: true, force: true });
   // jdk.unsupported is needed by library internals. No desktop, scripting or HTTP modules are included.
-  const modules = "java.base,java.logging,java.xml,jdk.unsupported,jdk.zipfs";
+  const modules = "java.base,java.logging,java.xml,jdk.crypto.ec,jdk.unsupported,jdk.zipfs";
   execFileSync(join(jdk, "bin", "jlink.exe"),
     ["--add-modules", modules, "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-6", "--output", runtime],
     { stdio: "inherit" });

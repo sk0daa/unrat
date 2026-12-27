@@ -11,6 +11,8 @@ public final class ClassInfo {
 
     /** Entry path, including any enclosing archives ("META-INF/jars/lib.jar!/a/B.class"). */
     public final String id;
+    /** What the code was compiled from or for: "java", "android", "dotnet", "il2cpp" or "native". */
+    public String language = "java";
     /** Path of the enclosing nested archive, or "" for the root. */
     public final String archive;
     public String name;

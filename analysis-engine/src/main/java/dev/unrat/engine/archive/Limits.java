@@ -12,5 +12,5 @@ public record Limits(
         int decompileTimeoutSeconds) {
 
     public static final Limits DEFAULT =
-            new Limits(512L << 20, 120_000, 96L << 20, 2L << 30, 8L << 20, 4, 1200, 45);
+            new Limits(4L << 30, 250_000, 512L << 20, 4L << 30, 8L << 20, 4, 1200, 45);
 }

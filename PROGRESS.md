@@ -1,10 +1,11 @@
 # Progress
 
-Version 0.1.0. Last updated 22 December 2026.
+Version 0.2.0. Last updated 27 December 2026.
 
 ## Completed
 
-- Java engine: archive reader, metadata, bytecode, source recovery, 39 detection rules, strings, graph, comparison
+- Java engine: archive reader, metadata, bytecode, source recovery, 73 detection rules, strings, graph, comparison
+- Android apps and games, Windows programs, .NET, Unity and native libraries, with the same search, graph, findings, comparison, reports and source download as Java archives
 - Rust backend: AppContainer sandbox, worker recovery, quarantine, replacement and undo, storage, reports, dialogs
 - Interface: every view in the specification, including command palette, split editor, graph and settings
 - Source download as ZIP, with a cleaned-up copy when the code is obfuscated
@@ -13,17 +14,28 @@ Version 0.1.0. Last updated 22 December 2026.
 
 ## Test results
 
-Run on 22 December 2026 on one Windows 11 Home PC (build 26300).
+Run on 27 December 2026 on one Windows 11 Home PC (build 26300).
 
 | Check | Result |
 | --- | --- |
-| Engine tests (Gradle) | 52 passed |
+| Engine tests (Gradle) | 60 passed |
 | Backend tests (Cargo), including the sandbox | 21 passed |
 | Interface tests (Vitest) | 27 passed |
 | TypeScript, `cargo clippy -D warnings`, `cargo fmt --check` | Clean |
 | Production build, installer, portable ZIP | Built |
 
-Checked by operating the real app:
+Checked with version 0.2.0 by operating the real app in its sandbox:
+
+- A harmless synthetic app and program, and an updater, a VR streaming app, a microphone app and a Unity game (30,449 classes) from real publishers: overview, findings, evidence, Java, C#, machine code and manifest views
+- Source download of a .NET program (542 files) and an Android app
+- Comparing an original app with a copy in which one byte was changed: only the changed library differs, and the signature is reported as broken
+- An HTML report of an Android app
+
+The engine alone also read notepad, curl, several Unity games and Electron programs. About 1,300 deliberately damaged programs and apps are part of the tests, and none stopped it.
+
+Measured once in the app: Steam Link VR 2.4 s, the Unity game with 30,449 classes (28 MB) 13 s.
+
+Checked with version 0.1.0 by operating the real app:
 
 - Import by drop, findings with evidence highlighting, graph with drill-down, strings, resources, search, definition, references, back and forward, split view, notes, bookmarks, reviews
 - Comparison and side-by-side source for archives and for a source project
@@ -41,7 +53,9 @@ Measured once: Fabric API 0.119.2 (1,453 classes, 47 nested archives) was on scr
 
 ## Not tested
 
-- Launching the latest installer and portable build. Their contents were compared, and the same code was tested in a development build.
+- Malicious apps, programs or VR games. The warnings were tried on harmless samples and ordinary software only.
+- Unreal games, `.obb` files from a real game, and x86 Android libraries
+- Running the version 0.2.0 installer. Its contents match the portable build, which was started and opened six files.
 - Source clean-up on more than two real obfuscated mods. Other obfuscators use other tricks.
 - Windows 10, other PCs, and high-DPI or multi-monitor setups
 - The installer's WebView2 download, because WebView2 was already present
@@ -51,6 +65,8 @@ Measured once: Fabric API 0.119.2 (1,453 classes, 47 nested archives) was on scr
 
 ## Known issues
 
+- Machine code is not turned back into source. For IL2CPP and Unreal games, most of the game logic stays unread.
+- A warning about permissions or recording is common in honest VR games, because voice chat needs both.
 - The installer and executable are not code-signed, so SmartScreen can warn.
 - The source view shows strings as they are in the code. Redaction covers the strings view, findings and reports.
 - Two recovered versions of a class can differ because of the compiler or decompiler, not the author.

@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton, Segmented } from "@/components/common/controls";
 import { ClassIcon } from "@/components/explorer/ClassIcon";
 import { cx } from "@/lib/cx";
-import { dots, packageName, simpleName } from "@/lib/format";
+import { CODE, dots, packageName, simpleName } from "@/lib/format";
 import { classMenu, editNote } from "@/services/actions";
 import { useUi } from "@/stores/ui";
 import { type Group, type Investigation, type Tab, useWorkspace } from "@/stores/workspace";
@@ -78,6 +78,7 @@ function EditorGroup({ inv, group, index }: { inv: Investigation; group: Group; 
   const { setMode, bookmark, showGraph } = useWorkspace.getState();
   const tab = group.tabs.find((t) => t.id === group.active);
   const row = tab?.kind === "class" ? inv.classes.get(tab.ref) : undefined;
+  const names = CODE[row?.language ?? "java"];
   const [member, setMember] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; offerBytecode: boolean } | null>(null);
   const session = inv.summary.sha256;
@@ -88,7 +89,7 @@ function EditorGroup({ inv, group, index }: { inv: Investigation; group: Group; 
       <TabStrip inv={inv} group={group} index={index} />
       {tab && (tab.kind !== "resource") && (
         <div className="@container flex h-8.5 shrink-0 items-center gap-2 border-b border-line px-3 text-xs">
-          {tab.kind !== "project" && <Segmented label="Code view" value={tab.mode} onChange={(m) => setMode(index, tab.id, m)} options={[{ value: "java", label: "Java" }, { value: "bytecode", label: "Bytecode" }]} />}
+          {tab.kind !== "project" && names.exact && <Segmented label="Code view" value={tab.mode} onChange={(m) => setMode(index, tab.id, m)} options={[{ value: "java", label: names.source }, { value: "bytecode", label: names.exact }]} />}
           <div className="flex min-w-0 flex-1 items-center gap-1 truncate text-2xs text-dim" aria-label="Location">
             {row && packageName(row.name) && (
               <>
@@ -99,7 +100,7 @@ function EditorGroup({ inv, group, index }: { inv: Investigation; group: Group; 
             <span className="min-w-12 truncate text-text">{row ? simpleName(row.name) : tab.title}</span>
             {member && <><span className="text-muted">/</span><span className="truncate">{member.replace(/^[^.]*\./, "")}</span></>}
           </div>
-          {(row ? tab.mode === "java" : tab.kind === "project") && <span className="hidden shrink-0 text-2xs text-dim @[520px]:inline" data-tip="Recovered from bytecode by Vineflower. It can differ from the original source.">Reconstructed source</span>}
+          {(row ? tab.mode === "java" && names.hint : tab.kind === "project") && <span className="hidden shrink-0 text-2xs text-dim @[520px]:inline" data-tip={names.hint}>{names.exact ? "Reconstructed source" : "Outline"}</span>}
           {row && (
             <div className="flex shrink-0">
               <IconButton label={marked ? "Remove bookmark" : "Bookmark"} active={!!marked} onClick={() => void bookmark(tab.ref, dots(row.name))}><Bookmark size={13} className={marked ? "fill-current" : ""} /></IconButton>
@@ -111,7 +112,7 @@ function EditorGroup({ inv, group, index }: { inv: Investigation; group: Group; 
       {tab && tab.kind === "class" && notice && (
         <div className="flex shrink-0 items-center gap-3 border-b border-line bg-warning/8 px-3 py-1.5 text-xs text-text">
           <span className="min-w-0 flex-1">{notice.text}</span>
-          {notice.offerBytecode && <Button variant="ghost" className="h-6" onClick={() => setMode(index, tab.id, "bytecode")}>Show exact bytecode</Button>}
+          {notice.offerBytecode && <Button variant="ghost" className="h-6" onClick={() => setMode(index, tab.id, "bytecode")}>Show exact {names.exact === "IL" ? "IL" : "bytecode"}</Button>}
         </div>
       )}
       <div className="min-h-0 flex-1">

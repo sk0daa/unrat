@@ -144,5 +144,7 @@ public final class Fixtures implements Opcodes {
         Files.write(dir.resolve("clean-mod-1.0.0.jar"), zip(cleanMod("1.0.0")));
         Files.write(dir.resolve("clean-mod-1.1.0.jar"), zip(cleanMod("1.1.0")));
         Files.write(dir.resolve("synthetic-suspicious-mod.jar"), zip(suspiciousMod()));
+        Files.write(dir.resolve("synthetic-app.apk"), zip(Binaries.app()));
+        Files.write(dir.resolve("synthetic-program.exe"), Binaries.pe(java.util.List.of("WriteProcessMemory", "CreateRemoteThread"), WEBHOOK));
     }
 }

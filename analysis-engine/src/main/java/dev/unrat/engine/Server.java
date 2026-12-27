@@ -187,6 +187,7 @@ public final class Server {
         } else {
             units = units(inv, p).own();
         }
+        units = units.stream().filter(c -> c.language.equals("java") || c.language.equals("android")).toList();
         Deobfuscator d = new Deobfuscator(inv, cancel);
         AtomicInteger changed = new AtomicInteger();
         each(id, units, "cleaning", p, cancel, c -> {

@@ -12,7 +12,7 @@ Java worker in an AppContainer      analysis-engine/
 | --- | --- |
 | Interface | Presentation only. It has no direct file or network access. |
 | Rust backend | Files, quarantine, SQLite, reports, dialogs, and starting and stopping the worker. |
-| Java worker | Reads archives with its own ZIP reader, parses classes with ASM, decompiles with Vineflower, and undoes obfuscation for source downloads. The build patches Vineflower so that its loops can be stopped: Java no longer supports ending a thread from outside. When memory runs short, classes are decompiled one at a time, and a single method that still needs too much is given up. If the worker is lost anyway, a new one finishes the job with one class at a time. |
+| Java worker | Reads archives with its own ZIP reader, parses classes with ASM, reads programs, Android apps and games (see below), decompiles with Vineflower, and undoes obfuscation for source downloads. The build patches Vineflower so that its loops can be stopped: Java no longer supports ending a thread from outside. When memory runs short, classes are decompiled one at a time, and a single method that still needs too much is given up. If the worker is lost anyway, a new one finishes the job with one class at a time. |
 
 ## How untrusted files are contained
 
@@ -25,6 +25,17 @@ Java worker in an AppContainer      analysis-engine/
 7. If the worker crashes or runs out of time, it is replaced and the open files are loaded again.
 
 On start, UNRAT asks the worker to read a file and open a connection that must both fail. Settings shows the result.
+
+## Programs, Android apps and games
+
+`Modules` finds these inside the opened file and turns each into the same class and method records that Java uses, so search, graph, findings and comparison work for all of them.
+
+- `android/`: the binary manifest, permissions, all signature schemes, and Android code. dex2jar converts one class at a time to Java bytecode in memory, which the decompiler then reads. Instruction offsets in evidence refer to the converted code. Comparison uses a fingerprint of the original instructions, because converting the same class twice can give a different order.
+- `binary/`: Windows and Linux program headers, Authenticode, texts, and installers and bundles. iced-x86 lists x64 and x86 machine code. The signature check covers whether the content still matches and who signed it. It does not check whether Windows trusts the signer.
+- `dotnet/`: a reader for .NET metadata and instructions, written for UNRAT. It never loads an assembly.
+- `game/`: which engine a game uses, and the names and texts in Unity's IL2CPP metadata. Encrypted metadata is reported, not decrypted.
+
+These readers treat every number in a file as wrong until checked. A part that cannot be read is listed as not inspected, and the rest is still analysed.
 
 ## Source clean-up
 
@@ -44,4 +55,4 @@ Quarantined files are stored scrambled, so that neither Java nor Windows can loa
 
 ## Later additions
 
-Analysis, storage and presentation are separate, so batch investigations or report branding could be added without changing the engine. Version 0.1.0 has no accounts, payments or locked features.
+Analysis, storage and presentation are separate, so batch investigations or report branding could be added without changing the engine. Version 0.2.0 has no accounts, payments or locked features.

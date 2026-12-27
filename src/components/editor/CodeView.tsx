@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { importedClass, locateInBytecode, locateInSource, type Location, tokenAt } from "@/lib/locate";
-import { dots, signature, simpleName } from "@/lib/format";
+import { CODE, dots, signature, simpleName } from "@/lib/format";
 import { loadBytecode, loadSource } from "@/services/content";
 import { BASE_OPTIONS, documentModel, monaco } from "@/services/monaco";
 import { useSettings } from "@/stores/settings";
@@ -8,17 +8,18 @@ import { useUi } from "@/stores/ui";
 import { type Reveal, type Tab, useWorkspace } from "@/stores/workspace";
 import type { Bytecode, Source, Token } from "@/types";
 
-type Document = { key: string; text: string; source?: Source; bytecode?: Bytecode; notice?: string };
+type Document = { key: string; text: string; source?: Source; bytecode?: Bytecode; notice?: string; language?: string };
 
 async function load(session: string, tab: Tab): Promise<Document> {
   const code = async (notice?: string): Promise<Document> => {
     const bytecode = await loadBytecode(session, tab.ref);
     return { key: `${session}/${tab.ref}.jvm`, text: bytecode.text, bytecode, notice };
   };
-  if (tab.mode === "bytecode") return code();
+  const language = useWorkspace.getState().open[session]?.classes.get(tab.ref)?.language ?? "java";
+  if (tab.mode === "bytecode" || language === "native") return code();
   const source = await loadSource(session, tab.ref).catch((e): Source => ({ unit: tab.ref, error: e?.message ?? String(e), tokens: [] }));
-  if (!source.text) return code(`Source could not be recovered (${source.error ?? "no output"}). Showing bytecode.`);
-  return { key: `${session}/${source.unit}.java`, text: source.text, source, notice: source.error };
+  if (!source.text) return code(`Source could not be recovered (${source.error ?? "no output"}). Showing ${CODE[language].exact ?? "what is known"}.`);
+  return { key: `${session}/${source.unit}.java`, text: source.text, source, language: language === "dotnet" || language === "il2cpp" ? "csharp" : "java", notice: source.error };
 }
 
 const lineOf = (d: Document, r: Reveal): Location | null => {
@@ -144,7 +145,7 @@ export default function CodeView({ session, tab, group, reveal, onMember, onNoti
         const changed = doc.current?.key !== d.key;
         doc.current = d;
         if (changed) {
-          e.setModel(documentModel(d.key, d.text, d.source ? "java" : "jvm"));
+          e.setModel(documentModel(d.key, d.text, d.language ?? "jvm"));
           marks.current?.clear();
           e.restoreViewState(views.current.get(d.key) ?? null);
         }
@@ -201,7 +202,7 @@ export default function CodeView({ session, tab, group, reveal, onMember, onNoti
       <div ref={host} className="h-full" />
       {(slow || failure) && (
         <div className="absolute inset-0 flex items-center justify-center bg-editor text-xs text-dim">
-          {failure ?? (tab.mode === "java" ? "Recovering source" : "Reading bytecode")}
+          {failure ?? (tab.mode === "java" ? "Recovering source" : "Reading code")}
         </div>
       )}
     </div>

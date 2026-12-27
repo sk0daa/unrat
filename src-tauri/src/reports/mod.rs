@@ -48,9 +48,9 @@ pub struct Input<'a> {
 const LIMITATIONS: [&str; 6] = [
     "This is static analysis. The file was never run, so behaviour that only appears at runtime is not covered.",
     "Findings describe what the code refers to. They do not prove that the code ran or what it was meant to do.",
-    "Code that is encrypted, downloaded later or stored in native libraries cannot be inspected.",
+    "Code that is encrypted or downloaded later cannot be inspected, and code compiled to machine code only in part.",
     "Recovered source is a reconstruction. Names, comments and structure can differ from the original.",
-    "Mod metadata is written by the file's author and is not proof of origin.",
+    "Names, versions and other details are written by the file's author and are not proof of origin.",
     "A report without elevated findings does not mean that a file is safe.",
 ];
 
@@ -174,6 +174,9 @@ pub fn build(input: &Input, options: &Options) -> Value {
         "metadata": s["metadata"],
         "observed": s["observed"],
         "nestedArchives": s["nested"],
+        "apps": s["apps"],
+        "game": s["game"],
+        "programs": s["programs"],
         "findings": findings,
         "comparison": comparison,
         "sourceProject": project,

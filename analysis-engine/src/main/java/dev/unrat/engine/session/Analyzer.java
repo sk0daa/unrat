@@ -42,6 +42,7 @@ public final class Analyzer {
     private final Cancel cancel;
     private final Progress progress;
     private Investigation inv;
+    private Modules modules;
     private long expanded;
     private final List<String> pending = new ArrayList<>();
 
@@ -61,23 +62,34 @@ public final class Analyzer {
         long size = Files.size(file);
         if (size > limits.maxArchiveSize()) throw new ArchiveException("File exceeds the size limit", true);
         inv = new Investigation(id, fileName, size, hash(file, size), limits);
+        modules = new Modules(this, inv, cancel, progress);
         boolean ok = false;
         try {
             ByteSource source = ByteSource.of(file);
-            byte[] head = Arrays.copyOf(source.read(0, (int) Math.min(size, 16)), 16);
-            if (FileKind.detect(head).equals("class")) {
+            byte[] head = source.read(0, (int) Math.min(size, 4096));
+            String kind = FileKind.detect(head.length < 16 ? Arrays.copyOf(head, 16) : head);
+            // The name says what it should be. If it is not, the reader explains that it is encrypted.
+            if (fileName.equals("global-metadata.dat")) kind = "il2cpp";
+            if (kind.equals("class")) {
                 try (source) {
                     if (size > limits.maxClassSize()) throw new ArchiveException("Class exceeds the size limit", true);
                     String path = fileName.endsWith(".class") ? fileName : fileName + ".class";
-                    inv.locations.put(path, new Location(null, null, source.read(0, (int) size)));
+                    inv.locations.put(path, Location.of(source.read(0, (int) size)));
                     pending.add(path);
                 }
+            } else if (Modules.reads(kind)) {
+                inv.source = source;
+                String name = fileName.replace('/', '_').replace('\\', '_');
+                inv.locations.put(name, Location.of(source));
+                inv.resources.add(new Resource(name, "", name, size, size, kind, FileKind.extension(name), false, 0));
+                modules.add(name, kind, 0);
             } else {
                 enumerate(open(source), "", 0, inv.metadata);
             }
-            inv.enumeratedClasses = pending.size();
             try {
                 parse();
+                modules.run();
+                index();
                 cancel.check();
                 progress.update("findings", 0, 1);
                 inv.findings = FindingEngine.evaluate(inv, cancel);
@@ -85,6 +97,7 @@ public final class Analyzer {
             } catch (CancellationException ex) {
                 // Whatever was parsed so far stays available and is labelled as incomplete.
                 inv.cancelled = true;
+                if (inv.byName.isEmpty()) index();
                 inv.findings = FindingEngine.evaluate(inv, new Cancel());
             }
             inv.durationMs = (System.nanoTime() - started) / 1_000_000;
@@ -134,7 +147,7 @@ public final class Analyzer {
             if (e.directory()) continue;
             String id = prefix + e.path();
             for (int n = 2; !used.add(id); n++) id = prefix + e.path() + "#" + n;
-            inv.locations.put(id, new Location(reader, e, null));
+            inv.locations.put(id, Location.of(reader, e));
             if (e.symlink()) continue;
             boolean named = e.path().endsWith(".class");
             if (named) {
@@ -153,7 +166,7 @@ public final class Analyzer {
             if (kind.equals("class")) pending.add(id);
             String ext = FileKind.extension(e.path());
             double entropy = 0;
-            if (kind.equals("binary") && e.size() >= 4096 && e.size() <= (32L << 20) && account(id, e.size())) {
+            if (kind.equals("binary") && !(e.path().startsWith("assets/") && inv.locations.containsKey(prefix + "AndroidManifest.xml")) && e.size() >= 4096 && e.size() <= (32L << 20) && account(id, e.size())) {
                 try {
                     entropy = Math.round(FileKind.entropy(reader.read(e, 32L << 20)) * 100) / 100.0;
                 } catch (IOException ex) {
@@ -163,10 +176,14 @@ public final class Analyzer {
             inv.resources.add(new Resource(id, archive, e.path(), e.size(), e.compressedSize(), kind, ext,
                     FileKind.mismatch(ext, kind), entropy));
             if (kind.equals("zip")) archives.add(e);
+            if (Modules.reads(kind)) modules.add(id, kind, depth + 1);
             if (MetadataReader.isMetadata(e.path())) metadataEntries.add(e);
-            if (kind.equals("text") && e.size() < (2L << 20) && !e.path().startsWith("assets/minecraft/")) scanText(reader, e, id);
+            boolean script = Modules.script(ext);
+            if (kind.equals("text") && e.size() < (script ? 16L << 20 : 2L << 20) && !e.path().startsWith("assets/minecraft/")) scanText(reader, e, id, script);
         }
         if (depth == 0) progress.update("enumerating", entries.size(), entries.size());
+
+        modules.app(reader, prefix, metadata);
 
         // Mod descriptors first, so bundled-library metadata can attach to them.
         metadataEntries.sort((a, b) -> Boolean.compare(a.path().contains("jarjar"), b.path().contains("jarjar")));
@@ -187,46 +204,74 @@ public final class Analyzer {
             if (depth + 1 > limits.maxNesting()) {
                 String reason = "Nesting depth limit reached";
                 inv.failures.add(new Failure(id, "nested archive", reason, true));
-                inv.nested.add(new Nested(id, depth + 1, e.size(), null, isDeclared, 0, reason));
+                inv.nested.add(new Nested(id, depth + 1, e.size(), null, isDeclared, 0, reason, "archive"));
                 continue;
             }
             int before = pending.size();
             try {
-                if (!account(id, e.size())) throw new ArchiveException("Expanded size limit reached", true);
-                byte[] data = reader.read(e, limits.maxEntrySize());
-                String sha = HexFormat.of().formatHex(sha().digest(data));
+                // Large game data is usually stored as it is and can be read in place.
+                ByteSource data = reader.stored(e);
+                if (data == null) {
+                    if (!account(id, e.size())) throw new ArchiveException("Expanded size limit reached", true);
+                    data = ByteSource.of(reader.read(e, limits.maxEntrySize()));
+                }
+                String sha = digest(data);
                 Metadata inner = new Metadata();
-                enumerate(open(ByteSource.of(data)), id + "!/", depth + 1, inner);
+                enumerate(open(data), id + "!/", depth + 1, inner);
                 inv.nestedMetadata.put(id, inner);
-                inv.nested.add(new Nested(id, depth + 1, e.size(), sha, isDeclared, pending.size() - before, null));
+                inv.nested.add(new Nested(id, depth + 1, e.size(), sha, isDeclared, pending.size() - before, null, "archive"));
             } catch (IOException ex) {
                 inv.failures.add(failure(id, "nested archive", ex));
-                inv.nested.add(new Nested(id, depth + 1, e.size(), null, isDeclared, pending.size() - before, ex.getMessage()));
+                inv.nested.add(new Nested(id, depth + 1, e.size(), null, isDeclared, pending.size() - before, ex.getMessage(), "archive"));
             }
         }
     }
 
-    private static Failure failure(String id, String stage, IOException ex) {
+    /** Opens an archive that was found inside of a program. */
+    void inside(String id, ByteSource data, int depth) throws IOException {
+        int before = pending.size();
+        Metadata inner = new Metadata();
+        enumerate(open(data), id + "!/", depth, inner);
+        inv.nestedMetadata.put(id, inner);
+        inv.nested.add(new Nested(id, depth, data.size(), digest(data), true, pending.size() - before, null, "archive"));
+    }
+
+    static String digest(ByteSource data) throws IOException {
+        MessageDigest d = sha();
+        for (long at = 0; at < data.size(); at += 1 << 20) d.update(data.read(at, (int) Math.min(1 << 20, data.size() - at)));
+        return HexFormat.of().formatHex(d.digest());
+    }
+
+    static Failure failure(String id, String stage, IOException ex) {
         String reason = ex instanceof ArchiveException ? ex.getMessage() : "Unreadable data (" + ex.getClass().getSimpleName() + ")";
         return new Failure(id, stage, reason, ex instanceof ArchiveException a && a.limit);
     }
 
     /** Records web addresses from readable resources, line by line. */
-    private void scanText(ArchiveReader reader, ArchiveReader.Entry e, String id) {
+    private void scanText(ArchiveReader reader, ArchiveReader.Entry e, String id, boolean script) {
         if (inv.texts.size() > 50_000 || !account(id, e.size())) return;
         try {
-            int line = 0;
-            for (String s : new String(reader.read(e, 2L << 20), StandardCharsets.UTF_8).split("\\R", 20_000)) {
-                line++;
-                var m = StringClassifier.URL.matcher(s.length() > 4096 ? s.substring(0, 4096) : s);
-                while (m.find()) inv.texts.add(new TextRef(m.group(), id, line));
-            }
+            text(new String(reader.read(e, 16L << 20), StandardCharsets.UTF_8), id, script);
         } catch (IOException ex) {
             inv.failures.add(failure(id, "read", ex));
         }
     }
 
-    private boolean account(String id, long bytes) {
+    void text(String all, String id, boolean script) {
+        int line = 0;
+        for (String s : all.split("\\R", script ? 500_000 : 20_000)) {
+            line++;
+            // Scripts are often written as one long line.
+            for (int at = 0; at < s.length() && (at == 0 || script); at += 8000) {
+                String part = s.substring(at, Math.min(s.length(), at + (script ? 8192 : 4096)));
+                var m = StringClassifier.URL.matcher(part);
+                while (m.find() && inv.texts.size() < 60_000) inv.texts.add(new TextRef(m.group(), id, line));
+                if (script && inv.fileHits.size() < 5000) inv.fileHits.addAll(FindingEngine.script(id, line, part));
+            }
+        }
+    }
+
+    boolean account(String id, long bytes) {
         if (expanded + bytes > limits.maxExpandedSize()) {
             inv.failures.add(new Failure(id, "read", "Expanded size limit reached", true));
             return false;
@@ -235,7 +280,12 @@ public final class Analyzer {
         return true;
     }
 
-    private void parse() throws IOException {
+    /** Reads the class files found since the last time. */
+    void parse() throws IOException {
+        if (this.pending.isEmpty()) return;
+        List<String> pending = List.copyOf(this.pending);
+        this.pending.clear();
+        inv.enumeratedClasses += pending.size();
         int total = pending.size();
         AtomicInteger done = new AtomicInteger();
         int workers = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
@@ -276,14 +326,13 @@ public final class Analyzer {
         } finally {
             pool.shutdownNow();
         }
-        index();
     }
 
     private Object scan(String id) {
         String archive = id.contains("!/") ? id.substring(0, id.lastIndexOf("!/")) : "";
         Location l = inv.locations.get(id);
         try {
-            byte[] bytes = l.direct() != null ? l.direct() : l.reader().read(l.entry(), limits.maxClassSize());
+            byte[] bytes = l.bytes(limits.maxClassSize());
             return ClassScanner.scan(id, archive, bytes);
         } catch (IOException ex) {
             return failure(id, "class", ex);
@@ -293,6 +342,12 @@ public final class Analyzer {
     private void index() {
         for (ClassInfo c : inv.classes.values()) inv.byName.computeIfAbsent(c.name, k -> new ArrayList<>(1)).add(c);
         for (ArchiveReader r : inv.readers) inv.anomalies.addAll(r.anomalies());
+        if (!inv.programs.isEmpty() && inv.source != null) {
+            inv.programs.stream().filter(p -> p.format.equals("windows") && inv.resources.getFirst().id().equals(p.id)).findFirst().ifPresent(p -> {
+                inv.metadata.loaders.add("windows");
+                inv.metadata.mods.add(Modules.describe(p));
+            });
+        }
         resolve(inv.metadata, "");
         inv.nestedMetadata.forEach((path, m) -> resolve(m, path));
     }

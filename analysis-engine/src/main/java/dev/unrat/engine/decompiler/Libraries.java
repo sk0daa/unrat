@@ -29,6 +29,10 @@ public final class Libraries {
                 "org/jetbrains/annotations=JetBrains Annotations", "org/intellij/lang/annotations=JetBrains Annotations", "org/jsoup=jsoup", "org/luaj=LuaJ", "org/reflections=Reflections",
                 "org/checkerframework=Checker Framework", "javax/annotation=Annotations", "org/mozilla/javascript=Rhino", "org/graalvm=GraalVM", "com/oracle/truffle=GraalVM", "net/fabricmc=Fabric",
                 "net/minecraftforge=Forge", "net/neoforged=NeoForge", "org/quiltmc=Quilt", "com/electronwill/nightconfig=Night Config", "com/moandjiezana/toml=toml4j",
+                "androidx=Android libraries", "android/support=Android libraries", "com/google/android=Google libraries", "com/google/firebase=Firebase", "com/google/ar=Google libraries",
+                "com/unity3d=Unity", "com/unity/androidnotifications=Unity", "com/epicgames=Unreal Engine", "org/godotengine=Godot", "com/oculus=Meta VR libraries", "com/facebook=Meta libraries", "org/khronos=OpenXR",
+                "System=.NET", "Microsoft=.NET", "Mono=.NET", "Internal/Cryptography=.NET", "UnityEngine=Unity", "UnityEditor=Unity", "UnityEngineInternal=Unity", "Unity=Unity", "TMPro=Unity", "Newtonsoft/Json=Json.NET",
+                "Oculus=Meta VR libraries", "Meta=Meta VR libraries", "Photon=Photon", "ExitGames=Photon", "Steamworks=Steam", "DG/Tweening=DOTween", "Valve/VR=SteamVR",
                 "me/shedaniel/autoconfig=Cloth Config", "me/shedaniel/clothconfig2=Cloth Config", "com/terraformersmc/modmenu=Mod Menu")) {
             KNOWN.put(s.substring(0, s.indexOf('=')), s.substring(s.indexOf('=') + 1));
         }
@@ -42,7 +46,7 @@ public final class Libraries {
     public static Split split(Investigation inv, List<ClassInfo> units) {
         // Mods often pack their own parts as archives inside the archive.
         Map<String, Integer> roots = new HashMap<>();
-        for (ClassInfo c : units) if (c.archive.isEmpty() && known(c.name) == null) roots.merge(root(c.name), 1, Integer::sum);
+        for (ClassInfo c : units) if ((c.archive.isEmpty() || separate(c)) && known(c.name) == null) roots.merge(root(c.name), 1, Integer::sum);
         String main = roots.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("");
         Set<String> noted = new HashSet<>();
         for (Finding f : inv.findings) {
@@ -52,7 +56,7 @@ public final class Libraries {
         Map<String, Integer> left = new TreeMap<>();
         List<ClassInfo> own = units.stream().filter(c -> {
             String library = known(c.name);
-            if (library == null && !c.archive.isEmpty() && (main.isEmpty() || !root(c.name).equals(main))) library = c.archive;
+            if (library == null && !c.archive.isEmpty() && !separate(c) && (main.isEmpty() || !root(c.name).equals(main))) library = c.archive;
             if (library == null || noted.contains(c.archive)) return true;
             for (ClassInfo part : SourceDecompiler.parts(inv, c)) if (noted.contains(part.id)) return true;
             left.merge(library, 1, Integer::sum);
@@ -60,6 +64,11 @@ public final class Libraries {
         }).toList();
         // Someone who opens a library wants to see that library.
         return roots.isEmpty() ? new Split(units, Map.of()) : new Split(own, left);
+    }
+
+    /** Programs and apps in a folder each count as code of their own. */
+    private static boolean separate(ClassInfo c) {
+        return !c.language.equals("java");
     }
 
     private static String known(String name) {

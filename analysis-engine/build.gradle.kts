@@ -19,7 +19,7 @@ plugins {
 }
 
 group = "dev.unrat"
-version = "0.1.0"
+version = "0.2.0"
 
 repositories {
     mavenCentral()
@@ -104,6 +104,14 @@ dependencies {
     implementation("org.ow2.asm:asm-commons:9.11.1")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.23.1")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-toml:2.23.1")
+
+    // Turns Android bytecode into Java bytecode, so that every other part of the engine can read it.
+    implementation("de.femtopedia.dex2jar:dex-translator:2.4.39") { isTransitive = false }
+    implementation("de.femtopedia.dex2jar:dex-reader:2.4.39") { isTransitive = false }
+    implementation("de.femtopedia.dex2jar:dex-reader-api:2.4.39") { isTransitive = false }
+    implementation("de.femtopedia.dex2jar:dex-ir:2.4.39") { isTransitive = false }
+    // Disassembles x86 code of Windows programs.
+    implementation("io.github.icedland.iced:iced-x86:1.21.0")
 
     testImplementation(platform("org.junit:junit-bom:6.1.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")

@@ -46,7 +46,9 @@ public final class FindingEngine {
             "com/fasterxml/", "javassist/", "net/bytebuddy/", "org/java_websocket/", "org/yaml/", "org/luaj/", "org/mozilla/",
             "org/joml/", "net/fabricmc/", "net/minecraftforge/", "net/neoforged/", "org/quiltmc/", "cpw/mods/", "net/minecraft/",
             "com/mojang/", "org/graalvm/", "com/oracle/truffle/", "org/bouncycastle/", "scala/", "groovy/", "org/reflections/",
-            "org/eclipse/", "io/github/classgraph/", "nonapi/io/github/classgraph/", "org/sqlite/", "com/github/luben/", "org/jsoup/");
+            "org/eclipse/", "androidx/", "android/support/", "com/unity3d/", "com/unity/", "com/epicgames/", "org/khronos/", "com/facebook/", "com/oculus/", "org/godotengine/",
+            "System/", "Microsoft/", "UnityEngine/", "UnityEditor/", "Unity/", "TMPro/", "Mono/", "Newtonsoft/", "Internal/Cryptography/", "Interop$", "Oculus/", "OVR/", "Meta/", "Photon/", "ExitGames/", "Steamworks/", "DG/Tweening/", "Valve/",
+            "io/github/classgraph/", "nonapi/io/github/classgraph/", "org/sqlite/", "com/github/luben/", "org/jsoup/");
     private static final List<String> SHADED = List.of("/shadow/", "/shaded/", "/repackage/", "/relocated/");
 
     private enum Range { METHOD, CLASS, LINKED }
@@ -97,6 +99,7 @@ public final class FindingEngine {
         e.networkOverview();
         e.resources();
         e.archive();
+        new SystemRules(e, inv).evaluate();
         e.out.sort(Comparator.comparing(Finding::severity).thenComparing(Finding::confidence)
                 .thenComparing(f -> f.className() == null ? "" : f.className()).thenComparing(Finding::rule));
         return List.copyOf(e.out.subList(0, Math.min(MAX_FINDINGS, e.out.size())));
@@ -112,9 +115,25 @@ public final class FindingEngine {
         return c.archive + "!" + c.topLevel();
     }
 
+    /** Whether a text found in a compiled file is worth keeping in any case. */
+    public static boolean matters(String s) {
+        return SignalScanner.matters(s);
+    }
+
+    public static List<Investigation.FileHit> script(String id, int line, String text) {
+        return SignalScanner.script(id, line, text);
+    }
+
+    /** A text the way it may be shown, without secrets. */
+    public static String shown(String s) {
+        return SignalScanner.quote(s);
+    }
+
     private void collect() {
         for (ClassInfo c : inv.all()) {
             cancel.check();
+            // Machine code and loose texts do not say what belongs together, so they have rules of their own.
+            if (c.language.equals("native") || c.language.equals("il2cpp")) continue;
             Group g = groups.computeIfAbsent(key(c), k -> new Group());
             g.classes.add(c);
             g.library = isLibrary(c.name);
@@ -134,7 +153,7 @@ public final class FindingEngine {
     private record Step(ClassInfo owner, MethodInfo method, int depth, String origin) {}
 
     private static final Set<String> HOOKS = Set.of("<init>", "<clinit>", "onInitialize", "onInitializeClient", "onInitializeServer",
-            "onPreLaunch", "main", "premain", "agentmain", "onLoad", "injectData", "injectIntoClassLoader");
+            "onPreLaunch", "main", "Main", "attachBaseContext", "onCreate", "onReceive", "onStartCommand", "onBind", "premain", "agentmain", "onLoad", "injectData", "injectIntoClassLoader");
 
     /** Marks methods that run during class initialisation or that startup hooks can reach. */
     private void traceStartup() {
@@ -227,8 +246,35 @@ public final class FindingEngine {
             Near net = near(g, g.of(SCREENSHOT), SEND, WEBHOOK, BOT_API);
             add("SCREEN", net != null ? Severity.HIGH : Severity.MEDIUM, confidence(net), g.of(SCREENSHOT), net);
         }
+        android(g);
+        if (g.has(DESTROY)) add("DESTROY", Severity.HIGH, confidence(near(g, g.of(DESTROY), PROCESS)), g.of(DESTROY), near(g, g.of(DESTROY), PROCESS));
+        if (g.has(INJECT_WRITE) || g.has(INJECT_RUN)) {
+            boolean both = g.has(INJECT_WRITE) && g.has(INJECT_RUN);
+            add("INJECT", both ? Severity.HIGH : Severity.MEDIUM, both ? Confidence.HIGH : Confidence.LOW, g.of(INJECT_WRITE, INJECT_RUN), null);
+        }
+        if (g.has(KEYBOARD)) add("KEYBOARD", Severity.MEDIUM, Confidence.LOW, g.of(KEYBOARD), near(g, g.of(KEYBOARD), SEND, WEBHOOK, BOT_API, FILE_WRITE));
         if (g.has(NATIVE_LOAD)) add("NATIVE", Severity.LOW, Confidence.HIGH, g.of(NATIVE_LOAD), null);
         if (g.has(ENCODED)) add("ENCODED", Severity.MEDIUM, Confidence.MEDIUM, g.of(ENCODED), null);
+    }
+
+    /** Things that only phones and headsets offer. */
+    private void android(Group g) {
+        if (g.has(SMS)) personal(g, "SMS", SMS, Severity.HIGH, Severity.MEDIUM);
+        if (g.has(CONTACTS)) personal(g, "CONTACTS", CONTACTS, Severity.HIGH, Severity.LOW);
+        if (g.has(MICROPHONE)) personal(g, "MICROPHONE", MICROPHONE, Severity.MEDIUM, Severity.LOW);
+        if (g.has(LOCATION)) personal(g, "LOCATION", LOCATION, Severity.MEDIUM, Severity.LOW);
+        if (g.has(DEVICE_ID)) personal(g, "DEVICE-ID", DEVICE_ID, Severity.LOW, Severity.INFO);
+        if (g.has(INSTALL)) personal(g, "INSTALL", INSTALL, Severity.HIGH, Severity.MEDIUM);
+        if (g.has(ACCESSIBILITY)) add("ACCESSIBILITY", Severity.MEDIUM, Confidence.MEDIUM, g.of(ACCESSIBILITY), null);
+        if (g.has(DEVICE_ADMIN)) add("DEVICE-ADMIN", Severity.HIGH, Confidence.MEDIUM, g.of(DEVICE_ADMIN), null);
+        if (g.has(ROOT)) add("ROOT", Severity.LOW, Confidence.LOW, g.of(ROOT), near(g, g.of(ROOT), PROCESS));
+    }
+
+    private void personal(Group g, String rule, Signal signal, Severity sent, Severity otherwise) {
+        List<Hit> h = g.of(signal);
+        Near exit = near(g, h, SEND, NETWORK, WEBHOOK, BOT_API);
+        boolean direct = exit != null && exit.direct();
+        add(rule, direct ? sent : otherwise, direct ? confidence(exit) : Confidence.MEDIUM, h, exit);
     }
 
     private void credentials(Group g) {
@@ -292,7 +338,10 @@ public final class FindingEngine {
             List<Hit> write = g.of(FILE_WRITE);
             Near net = near(g, write, NETWORK);
             if (g.has(PROCESS) && !browserOnly(g)) {
-                add("DROP-EXEC", Severity.HIGH, confidence(near(g, g.of(PROCESS), NETWORK, FILE_WRITE)), g.of(PROCESS, FILE_WRITE), net);
+                Near start = near(g, g.of(PROCESS), NETWORK, FILE_WRITE);
+                // Programs often update themselves. Mods and games' own code hardly ever do.
+                boolean close = start != null && start.range == Range.METHOD || !g.of(PROCESS).getFirst().owner().language.equals("dotnet");
+                add("DROP-EXEC", close ? Severity.HIGH : Severity.MEDIUM, confidence(start), g.of(PROCESS, FILE_WRITE), net);
             } else if (net.range == Range.METHOD) {
                 add("DROP-FILE", Severity.LOW, Confidence.MEDIUM, write, net);
             }
@@ -313,7 +362,9 @@ public final class FindingEngine {
             add("EXEC-SHELL", loud ? Severity.HIGH : Severity.MEDIUM, confidence(shell), h, shell);
         } else {
             boolean browser = browserOnly(g);
-            add("EXEC-PROCESS", browser ? Severity.INFO : Severity.MEDIUM, browser ? Confidence.HIGH : Confidence.MEDIUM, h, near(g, h, OPEN_BROWSER));
+            // Android keeps apps apart, and many of them ask the system a question this way.
+            boolean android = h.getFirst().owner().language.equals("android");
+            add("EXEC-PROCESS", browser ? Severity.INFO : android ? Severity.LOW : Severity.MEDIUM, browser ? Confidence.HIGH : Confidence.MEDIUM, h, near(g, h, OPEN_BROWSER));
         }
     }
 
@@ -328,18 +379,30 @@ public final class FindingEngine {
 
     private void resources() {
         List<Evidence> natives = new ArrayList<>();
+        // A folder of a Windows game is full of programs. In an app or a mod they are out of place.
+        boolean strange = !inv.apps.isEmpty() || inv.all().stream().anyMatch(c -> c.language.equals("java"));
         for (Investigation.Resource r : inv.resources) {
-            boolean library = Set.of("dll", "so", "dylib", "jnilib").contains(r.extension()) || r.path().matches(".*\\.so\\.[\\d.]+$");
+            if (r.archive().isEmpty() && r.id().equals(r.path()) && inv.resources.size() > 0 && r == inv.resources.getFirst() && inv.program()) continue;
+            boolean packed = r.path().startsWith("resources/") && inv.programs.stream().anyMatch(p -> p.id.equals(r.archive()));
+            if (packed && FileKind.isExecutable(r.kind())) {
+                addFile("PROGRAM-INSIDE", Severity.MEDIUM, Confidence.MEDIUM, file(r, (r.kind().equals("pe") ? "Windows program" : "Native program") + " inside another program, " + r.size() + " bytes"));
+                continue;
+            }
+            boolean library = Set.of("dll", "so", "dylib", "jnilib", "pyd", "node", "sys", "ocx", "winmd", "mui", "drv", "cpl", "ax", "bin").contains(r.extension()) || r.path().matches(".*\\.so\\.[\\d.]+$");
             String says = "Content is " + r.kind() + " but the extension is \"" + r.extension() + "\"";
             if (FileKind.isExecutable(r.kind()) && library && !r.mismatch()) {
                 natives.add(file(r, "Native library, " + r.size() + " bytes"));
-            } else if (r.kind().equals("pe") && r.extension().equals("exe")) {
-                addFile("RES-EXE", Severity.MEDIUM, Confidence.HIGH, file(r, "Windows program, " + r.size() + " bytes"));
+            } else if (r.kind().equals("pe") && Set.of("exe", "scr", "com").contains(r.extension())) {
+                if (strange) addFile("RES-EXE", Severity.MEDIUM, Confidence.HIGH, file(r, "Windows program, " + r.size() + " bytes"));
+            } else if (r.path().endsWith("DebugProbesKt.bin") && r.size() < 4096 && inv.classes.containsKey(r.id())
+                    && inv.classes.get(r.id()).name.equals("kotlin/coroutines/jvm/internal/DebugProbesKt")) {
+                // Kotlin ships this one class under another extension on purpose.
+                continue;
             } else if (FileKind.isExecutable(r.kind()) || r.kind().equals("class")) {
                 addFile("RES-DISGUISED", Severity.HIGH, Confidence.HIGH, file(r, says));
             } else if (r.mismatch()) {
                 addFile("RES-DISGUISED", FileKind.isArchive(r.kind()) ? Severity.MEDIUM : Severity.LOW, Confidence.MEDIUM, file(r, says));
-            } else if (r.entropy() > 7.95 && r.size() >= 16_384 && !r.path().startsWith("assets/")) {
+            } else if (r.entropy() > 7.95 && r.size() >= 16_384 && !r.path().startsWith("assets/") && !r.extension().equals("pyz") && !packed) {
                 addFile("RES-OPAQUE", Severity.LOW, Confidence.LOW, file(r, "Entropy " + r.entropy() + " of 8 bits per byte, " + r.size() + " bytes"));
             }
         }
@@ -347,7 +410,7 @@ public final class FindingEngine {
         for (Investigation.Nested n : inv.nested) {
             String parentPath = n.id().contains("!/") ? n.id().substring(0, n.id().lastIndexOf("!/")) : "";
             MetadataReader.Metadata parent = parentPath.isEmpty() ? inv.metadata : inv.nestedMetadata.get(parentPath);
-            if (!n.declared() && parent != null && !parent.mods.isEmpty() && n.classes() > 0) {
+            if (n.kind().equals("archive") && !n.declared() && parent != null && !parent.mods.isEmpty() && n.classes() > 0) {
                 addFile("RES-UNDECLARED", Severity.LOW, Confidence.MEDIUM, note("resource", n.id() + " holds " + n.classes() + " classes", n.id()));
             }
         }
@@ -381,25 +444,29 @@ public final class FindingEngine {
                 .map(e -> note("metadata", e.key() + ": " + e.className(), e.classId())).toList();
         if (!agents.isEmpty()) emit("AGENT", Severity.MEDIUM, Confidence.HIGH, null, "", agents, List.of(), List.of());
         List<Evidence> missing = inv.cancelled ? List.of() : inv.metadata.entrypoints.stream()
-                .filter(e -> e.classId() == null && !e.source().startsWith("META-INF/services/") && !isLibrary(e.className().replace('.', '/')))
+                .filter(e -> e.classId() == null && !e.source().equals("AndroidManifest.xml") && !e.source().startsWith("META-INF/services/") && !isLibrary(e.className().replace('.', '/')))
                 .map(e -> note("metadata", e.source() + " declares " + e.key() + " " + e.className(), null)).toList();
         if (!missing.isEmpty()) emit("MISSING-ENTRY", Severity.LOW, Confidence.HIGH, null, "", missing, List.of(), List.of());
     }
 
     private void obfuscation() {
-        int total = 0;
-        int meaningless = 0;
+        Map<String, int[]> counts = new LinkedHashMap<>();
         for (ClassInfo c : inv.all()) {
-            if (!c.archive.isEmpty() || c.name.contains("$") || isLibrary(c.name)) continue;
-            total++;
+            boolean own = c.archive.isEmpty() || c.language.equals("android") || c.language.equals("dotnet");
+            if (!own || c.language.equals("native") || c.name.contains("$") || isLibrary(c.name)) continue;
+            int[] count = counts.computeIfAbsent(c.archive, k -> new int[2]);
+            count[0]++;
             String simple = c.name.substring(c.name.lastIndexOf('/') + 1);
             boolean odd = simple.chars().anyMatch(ch -> ch > 0x2FF || !Character.isJavaIdentifierPart(ch)) || simple.matches("[Il1O0]{4,}");
-            if (simple.length() <= 2 || odd) meaningless++;
+            if (simple.length() <= 2 || odd || simple.contains("\\u")) count[1]++;
         }
-        if (total >= 10 && meaningless * 100 / total >= 50) {
-            emit("OBFUSCATION", Severity.INFO, Confidence.HIGH, null, "",
-                    List.of(note("metric", meaningless + " of " + total + " top-level classes have meaningless names", null)), List.of(), List.of());
-        }
+        List<Evidence> evidence = new ArrayList<>();
+        counts.forEach((archive, n) -> {
+            if (n[0] >= 10 && n[1] * 100 / n[0] >= 50) {
+                evidence.add(note("metric", (archive.isEmpty() ? "" : archive + ": ") + n[1] + " of " + n[0] + " top-level classes have meaningless names", null));
+            }
+        });
+        if (!evidence.isEmpty()) emit("OBFUSCATION", Severity.INFO, Confidence.HIGH, null, "", capped(evidence), List.of(), List.of());
     }
 
     private void add(String rule, Severity severity, Confidence confidence, List<Hit> hits, Near support) {
@@ -441,23 +508,23 @@ public final class FindingEngine {
         emit(rule, severity, confidence, main, "", evidence, List.copyOf(context), List.copyOf(related));
     }
 
-    private static Evidence evidence(Hit h) {
+    static Evidence evidence(Hit h) {
         return new Evidence(h.kind(), h.text(), h.owner().id, h.owner().name, h.method().name, h.method().desc,
                 h.offset() < 0 ? null : h.offset(), h.line() < 0 ? null : h.line());
     }
 
-    private static Evidence note(String kind, String text, String target) {
+    static Evidence note(String kind, String text, String target) {
         return new Evidence(kind, text, target, null, null, null, null, null);
     }
 
-    private static List<Evidence> capped(List<Evidence> list) {
+    static List<Evidence> capped(List<Evidence> list) {
         if (list.size() <= 50) return list;
         List<Evidence> cut = new ArrayList<>(list.subList(0, 50));
         cut.add(note("note", (list.size() - 50) + " more items of the same kind", null));
         return cut;
     }
 
-    private void addFile(String rule, Severity s, Confidence c, Evidence e) {
+    void addFile(String rule, Severity s, Confidence c, Evidence e) {
         emit(rule, s, c, null, e.targetId(), List.of(e), List.of(), List.of());
     }
 
@@ -465,7 +532,7 @@ public final class FindingEngine {
         return note("resource", r.id() + ": " + text, r.id());
     }
 
-    private void emit(String ruleId, Severity severity, Confidence confidence, Hit main, String discriminator,
+    void emit(String ruleId, Severity severity, Confidence confidence, Hit main, String discriminator,
                       List<Evidence> evidence, List<String> context, List<String> related) {
         Rules.Rule r = Rules.get(ruleId);
         ClassInfo c = main == null ? null : main.owner();

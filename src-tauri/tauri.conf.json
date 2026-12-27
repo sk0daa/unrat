@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "UNRAT",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "dev.unrat.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -46,8 +46,8 @@
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "resources": { "resources/engine": "resources/engine", "resources/runtime": "resources/runtime", "resources/THIRD-PARTY-NOTICES.txt": "resources/THIRD-PARTY-NOTICES.txt" },
     "category": "DeveloperTool",
-    "shortDescription": "Minecraft Forensics",
-    "longDescription": "Inspect Minecraft clients and mods without running them.",
+    "shortDescription": "JAR, EXE and APK inspector",
+    "longDescription": "Inspect Minecraft mods, Windows programs and Android apps without running them.",
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" }

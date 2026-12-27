@@ -9,13 +9,17 @@ import java.util.Set;
 public final class FileKind {
     private FileKind() {}
 
+    /** Build tools convert images without renaming them, which says nothing about a file. */
+    private static final Set<String> IMAGES = Set.of("png", "jpeg", "gif", "riff");
+
     private static final Map<String, Set<String>> EXPECTED = Map.ofEntries(
-            Map.entry("png", Set.of("png")), Map.entry("jpg", Set.of("jpeg")), Map.entry("jpeg", Set.of("jpeg")),
-            Map.entry("gif", Set.of("gif")), Map.entry("ogg", Set.of("ogg")), Map.entry("wav", Set.of("riff")),
+            Map.entry("png", IMAGES), Map.entry("jpg", IMAGES), Map.entry("jpeg", IMAGES),
+            Map.entry("gif", IMAGES), Map.entry("ogg", Set.of("ogg")), Map.entry("wav", Set.of("riff")),
             Map.entry("zip", Set.of("zip")), Map.entry("jar", Set.of("zip")), Map.entry("class", Set.of("class")),
             Map.entry("dll", Set.of("pe")), Map.entry("exe", Set.of("pe")), Map.entry("so", Set.of("elf")),
             Map.entry("dylib", Set.of("macho")), Map.entry("jnilib", Set.of("macho")),
-            Map.entry("ttf", Set.of("font")), Map.entry("otf", Set.of("font")), Map.entry("gz", Set.of("gzip")));
+            Map.entry("ttf", Set.of("font")), Map.entry("otf", Set.of("font")), Map.entry("gz", Set.of("gzip")),
+            Map.entry("apk", Set.of("zip")), Map.entry("dex", Set.of("dex")), Map.entry("arsc", Set.of("arsc")));
 
     private static final Set<String> TEXT = Set.of(
             "json", "toml", "txt", "properties", "xml", "mf", "lang", "cfg", "conf", "md", "accesswidener", "mcmeta",
@@ -43,11 +47,20 @@ public final class FileKind {
         if (starts(h, 0x7F, 'E', 'L', 'F')) return "elf";
         if (starts(h, 'M', 'Z') && h.length > 64) return "pe";
         if (starts(h, 0xCF, 0xFA, 0xED, 0xFE) || starts(h, 0xCE, 0xFA, 0xED, 0xFE)) return "macho";
+        if (starts(h, 'd', 'e', 'x', '\n') || starts(h, 'c', 'd', 'e', 'x')) return "dex";
+        if (starts(h, 0xAF, 0x1B, 0xB1, 0xFA)) return "il2cpp";
+        if (starts(h, 3, 0, 8, 0) && h.length > 8) return "axml";
+        if (starts(h, 2, 0, 12, 0) && h.length > 12) return "arsc";
+        if (dev.unrat.engine.binary.Bundles.isAsar(h)) return "asar";
         if (starts(h, 0x1F, 0x8B)) return "gzip";
         if (starts(h, 'R', 'a', 'r', '!')) return "rar";
         if (starts(h, '7', 'z', 0xBC, 0xAF)) return "7z";
         if (starts(h, 0xFD, '7', 'z', 'X', 'Z')) return "xz";
         if (starts(h, 0x28, 0xB5, 0x2F, 0xFD)) return "zstd";
+        if (starts(h, 'I', 'D', '3') || starts(h, 0xFF, 0xFB) || starts(h, 0xFF, 0xF3) || starts(h, 'f', 'L', 'a', 'C')) return "audio";
+        if (h.length > 12 && h[4] == 'f' && h[5] == 't' && h[6] == 'y' && h[7] == 'p' || starts(h, 0x1A, 0x45, 0xDF, 0xA3)) return "video";
+        if (starts(h, 'U', 'n', 'i', 't', 'y', 'F', 'S', 0)) return "unity";
+        if (starts(h, 'w', 'O', 'F', 'F') || starts(h, 'w', 'O', 'F', '2')) return "font";
         if (starts(h, 0, 1, 0, 0, 0) || starts(h, 'O', 'T', 'T', 'O')) return "font";
         return isText(h) ? "text" : "binary";
     }
@@ -56,7 +69,7 @@ public final class FileKind {
     public static boolean mismatch(String extension, String kind) {
         Set<String> expected = EXPECTED.get(extension);
         if (expected != null) return !expected.contains(kind);
-        if (TEXT.contains(extension)) return !kind.equals("text") && !kind.equals("binary");
+        if (TEXT.contains(extension)) return !kind.equals("text") && !kind.equals("binary") && !(extension.equals("xml") && kind.equals("axml"));
         return false;
     }
 

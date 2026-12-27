@@ -126,7 +126,8 @@ public final class SourceDecompiler {
 
     /** Classes that each get a file of their own. */
     public static List<ClassInfo> units(Investigation inv) {
-        return inv.all().stream().filter(c -> {
+        return inv.all().stream().filter(c -> !c.language.equals("native")).filter(c -> {
+            if (inv.code.containsKey(c.id)) return c.outer == null;
             ClassInfo top = top(inv, c);
             // Obfuscators drop the link to the enclosing class. The decompiler then writes a separate file.
             return top == c || top.status != ClassInfo.Status.OK || c.status == ClassInfo.Status.OK && c.outer == null;
@@ -153,6 +154,11 @@ public final class SourceDecompiler {
 
     public static Source decompile(Investigation inv, String classId, Classes classes) throws IOException {
         ClassInfo target = inv.require(classId);
+        var text = inv.code.get(classId);
+        if (text != null) {
+            Source s = text.source();
+            return s.unitId() == null ? new Source(classId, s.text(), s.tokens(), s.lines(), s.error()) : s;
+        }
         if (target.status != ClassInfo.Status.OK) {
             return new Source(classId, null, List.of(), null, target.error);
         }

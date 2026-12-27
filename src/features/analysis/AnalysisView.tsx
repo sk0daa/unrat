@@ -1,30 +1,16 @@
 import { Copy, Download, RotateCw } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Button, Facts, IconButton, Segmented } from "@/components/common/controls";
 import { SeverityMark } from "@/components/common/Severity";
+import { Contents } from "@/features/analysis/Contents";
+import { Block, ClassRef } from "@/features/analysis/parts";
 import { FindingsTable } from "@/components/findings/FindingsTable";
 import { cx } from "@/lib/cx";
-import { bytes, dots, javaVersion, loaderNames, number, PRIORITY_LABEL, SEVERITIES, SEVERITY_LABEL } from "@/lib/format";
+import { bytes, javaVersion, loaderNames, number, PRIORITY_LABEL, SEVERITIES, SEVERITY_LABEL } from "@/lib/format";
 import { copy, exportSources } from "@/services/actions";
 import { useUi } from "@/stores/ui";
 import { type Investigation, useWorkspace } from "@/stores/workspace";
 import type { Metadata, Summary } from "@/types";
-
-function Block({ title, children, note }: { title: string; children: ReactNode; note?: string }) {
-  return (
-    <section className="border-t border-line py-4 first:border-t-0">
-      <h3 className="text-sm">{title}</h3>
-      {note && <p className="mb-2 mt-0.5 max-w-[75ch] text-xs text-dim">{note}</p>}
-      <div className="mt-2">{children}</div>
-    </section>
-  );
-}
-
-function ClassRef({ name, member, id }: { name: string; member?: string; id?: string }) {
-  const open = useWorkspace((s) => s.openClass);
-  const text = `${dots(name)}${member ? `.${member}` : ""}`;
-  return id ? <button type="button" className="truncate font-mono text-2xs hover:underline underline-offset-2" onClick={() => open(id, member ? { target: { member } } : {})}>{text}</button> : <span className="truncate font-mono text-2xs text-dim" title="Not found in this archive">{text}</span>;
-}
 
 function DeclaredMetadata({ meta, inv }: { meta: Metadata; inv: Investigation }) {
   return (
@@ -32,14 +18,14 @@ function DeclaredMetadata({ meta, inv }: { meta: Metadata; inv: Investigation })
       {meta.mods.map((m) => (
         <div key={`${m.file}-${m.id}`} className="mb-4 last:mb-0">
           <Facts rows={[
-            ["Name", m.name], ["Mod ID", m.id], ["Version", m.version], ["Loader", loaderNames([m.loader])], ["Minecraft", m.minecraft], ["Environment", m.environment],
+            ["Name", m.name], [m.loader === "android" ? "Package" : m.loader === "windows" ? "Internal name" : "Mod ID", m.id], ["Version", m.version], ["Type", loaderNames([m.loader])], ["Minecraft", m.minecraft], ["Environment", m.environment],
             ["Authors", m.authors.join(", ")], ["Licence", m.license], ["Description", m.description], ["Declared in", <code key="f" className="font-mono text-2xs">{m.file}</code>],
             ["Dependencies", m.dependencies.length > 0 && <ul className="columns-[220px]">{m.dependencies.map((d) => <li key={d.kind + d.id} className="truncate">{d.id} <span className="text-dim">{d.range}{d.kind !== "required" && ` (${d.kind})`}</span></li>)}</ul>],
             ["Bundles", m.nested.length > 0 && m.nested.map((n) => <span key={n} className="block truncate font-mono text-2xs">{n}</span>)],
           ]} />
         </div>
       ))}
-      {!meta.mods.length && <p className="text-xs text-dim">No mod metadata was found. This can be a plain library, a client JAR or a file with its metadata removed.</p>}
+      {!meta.mods.length && <p className="text-xs text-dim">No mod or app information was found. This can be a plain library, a client JAR, a folder of programs or a file with its information removed.</p>}
       {meta.entrypoints.length > 0 && (
         <div className="mt-4">
           <h4 className="label mb-1.5">Entrypoints</h4>
@@ -70,20 +56,23 @@ function Details({ inv }: { inv: Investigation }) {
   const versions = Object.entries(s.observed.classVersions).sort((a, b) => b[1] - a[1]);
   const apis = Object.entries(s.observed.api).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   const manifest = Object.entries(s.metadata.manifest);
+  // A program that was opened by itself is described above.
+  const nested = s.nested.filter((n) => n.id !== s.resources[0]?.id || n.id !== s.fileName);
   return (
     <div className="h-full overflow-auto px-6 pb-8">
       <div className="max-w-[960px]">
+        <Contents inv={inv} />
         <Block title="Declared by the file" note="The author of the file wrote these values. They are not proof of origin or trust."><DeclaredMetadata meta={s.metadata} inv={inv} /></Block>
-        <Block title="Observed in the bytecode" note="UNRAT read these from the class files, independently of the metadata above.">
+        <Block title="Observed in the code" note="UNRAT read these from the compiled code, independently of what the file says about itself.">
           <Facts rows={[
             ["Class versions", versions.map(([v, n]) => `${javaVersion(Number(v))}: ${number(n)}`).join(", ")],
-            ["Instructions", number(s.counts.instructions)],
-            ["API use", apis.length > 0 ? <ul className="columns-[240px]">{apis.map(([k, n]) => <li key={k} className="truncate">{k} <span className="tabular-nums text-dim">{number(n)}</span></li>)}</ul> : "No tracked API calls"],
+            ["Instructions", s.counts.instructions > 0 && number(s.counts.instructions)],
+            ["API use", apis.length > 0 ? <ul className="columns-[240px]">{apis.map(([k, n]) => <li key={k} className="truncate">{k} <span className="tabular-nums text-dim">{number(n)}</span></li>)}</ul> : "No tracked calls"],
           ]} />
         </Block>
-        {s.nested.length > 0 && (
-          <Block title="Nested archives">
-            {s.nested.map((n) => (
+        {nested.length > 0 && (
+          <Block title="Files inside that hold files or code">
+            {nested.map((n) => (
               <div key={n.id} className="grid grid-cols-[minmax(0,1fr)_80px_110px_minmax(120px,auto)] gap-3 py-0.5 text-xs">
                 <span className="truncate font-mono text-2xs" title={n.id}>{n.id}</span><span className="tabular-nums text-dim">{bytes(n.size)}</span><span className="tabular-nums text-dim">{number(n.classes)} classes</span>
                 <span className={n.error || !n.declared ? "text-warning" : "text-dim"}>{n.error ?? (n.declared ? "Declared in metadata" : "Not declared")}</span>
@@ -98,6 +87,15 @@ function Details({ inv }: { inv: Investigation }) {
       </div>
     </div>
   );
+}
+
+/** What was opened, in a few words. */
+function kindOf(s: Summary): string {
+  const names = loaderNames(s.metadata.loaders);
+  const vr = s.game?.headset.length ? (s.game.engine ? "VR game" : "for VR headsets") : s.game?.engine ? `${s.game.engine} game` : "";
+  if (names) return [names, vr].filter(Boolean).join(", ");
+  if (s.programs.length) return vr || (s.programs.length === 1 && s.programs[0]!.type) || "Programs";
+  return vr || "No mod loader detected";
 }
 
 const priorityColor: Record<Summary["priority"], string> = { urgent: "text-critical", high: "text-critical", moderate: "text-warning", low: "text-dim", unchecked: "text-warning" };
@@ -116,23 +114,23 @@ export function AnalysisView({ inv }: { inv: Investigation }) {
     ui.set({ view: "analysis" });
   };
   const stats: [string, string][] = [
-    ["Classes", number(c.classes)], ["Methods", number(c.methods)], ["Resources", number(c.resources)], ["Nested archives", number(c.nested)],
+    ["Classes", number(c.classes)], ["Methods", number(c.methods)], ["Resources", number(c.resources)], ["Nested files", number(c.nested)],
     ["Read in full", number(c.parsed)], ["Read in part", number(c.partial)], ["Unreadable", number(c.failed)], ["Class coverage", coverage === null ? "None" : `${coverage}%`],
   ];
   return (
     <div className="flex h-full min-h-0 flex-col bg-app">
       <header className="shrink-0 border-b border-line px-6 pt-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <div className="min-w-0">
+        <div className="flex items-start justify-between gap-x-6">
+          <div className="min-w-0 flex-1">
             <h1 className="selectable truncate text-lg">{mod?.name ?? s.fileName}{mod?.version && <span className="ml-2 text-sm font-normal text-dim">{mod.version}</span>}</h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-dim">
               {mod?.name && <span>{s.fileName}</span>}
-              <span>{loaderNames(s.metadata.loaders) || "No mod loader detected"}</span><span className="tabular-nums">{bytes(s.size)}</span>
+              <span>{kindOf(s)}</span><span className="tabular-nums">{bytes(s.size)}</span>
               <span className="flex items-center font-mono text-2xs">{s.sha256.slice(0, 16)}…{s.sha256.slice(-8)}<IconButton label="Copy SHA-256" className="size-5" onClick={() => void copy(s.sha256, "SHA-256")}><Copy size={11} /></IconButton></span>
             </p>
           </div>
-          <div className="flex items-start gap-5">
-            {c.classes > 0 && <Button icon={<Download size={13} />} onClick={() => void exportSources(null, true)}>Download source</Button>}
+          <div className="flex shrink-0 items-start gap-5">
+            {s.classes.some((x) => x.language !== "native") && <Button icon={<Download size={13} />} onClick={() => void exportSources(null, true)}>Download source</Button>}
             <div className="text-right">
             <p className={cx("text-sm font-medium", priorityColor[s.priority])}>{PRIORITY_LABEL[s.priority]}</p>
             <p className="text-xs text-dim">{s.priority === "unchecked" ? "The rules had nothing to read" : s.complete ? "Analysis complete" : s.cancelled ? "Incomplete: cancelled" : "Incomplete results"}</p>
@@ -150,7 +148,7 @@ export function AnalysisView({ inv }: { inv: Investigation }) {
           </div>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 pb-3">
-          <Segmented<"findings" | "details"> label="Section" value={tab} onChange={setTab} options={[{ value: "findings", label: "Findings", count: s.findings.length }, { value: "details", label: "Metadata" }]} />
+          <Segmented<"findings" | "details"> label="Section" value={tab} onChange={setTab} options={[{ value: "findings", label: "Findings", count: s.findings.length }, { value: "details", label: "Contents" }]} />
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Findings by severity">
             {SEVERITIES.map((v) => <li key={v} className={cx("flex items-center gap-1.5", !s.severities[v] && "text-muted")}><SeverityMark severity={v} />{SEVERITY_LABEL[v]} <span className="tabular-nums">{s.severities[v] ?? 0}</span></li>)}
           </ul>

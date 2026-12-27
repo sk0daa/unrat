@@ -135,7 +135,7 @@ impl App {
         let n = |key: &str, default: u64, min: u64, max: u64| {
             s["limits"][key].as_u64().unwrap_or(default).clamp(min, max)
         };
-        let archive = n("archiveMb", 512, 1, 2048) << 20;
+        let archive = n("archiveMb", 4096, 1, 8192) << 20;
         Ok(Limits {
             archive,
             quota: n("quotaMb", 2048, 100, 51_200) << 20,
@@ -143,8 +143,8 @@ impl App {
             heap_mb: n("heapMb", 2048, 512, 8192),
             engine: json!({
                 "maxArchiveSize": archive,
-                "maxEntrySize": n("entryMb", 96, 1, 1024) << 20,
-                "maxExpandedSize": n("expandedMb", 2048, 10, 16_384) << 20,
+                "maxEntrySize": n("entryMb", 512, 1, 1024) << 20,
+                "maxExpandedSize": n("expandedMb", 4096, 10, 16_384) << 20,
                 "maxNesting": n("nesting", 4, 0, 8),
                 "decompileTimeoutSeconds": n("decompileSeconds", 45, 5, 300),
             }),

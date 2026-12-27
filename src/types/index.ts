@@ -2,6 +2,8 @@ export type SeverityName = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO" | "UN
 export type Confidence = "HIGH" | "MEDIUM" | "LOW";
 export type Priority = "urgent" | "high" | "moderate" | "low" | "unchecked";
 
+export type Language = "java" | "android" | "dotnet" | "native" | "il2cpp";
+
 export interface ClassRow {
   id: string;
   archive: string;
@@ -15,6 +17,8 @@ export interface ClassRow {
   findings: number;
   entrypoint: boolean;
   mixin: boolean;
+  /** Left out for Java. */
+  language?: Language;
 }
 
 export interface ResourceRow {
@@ -37,6 +41,7 @@ export interface NestedArchive {
   declared: boolean;
   classes: number;
   error?: string;
+  kind: "archive" | "dex" | "dotnet" | "native" | "il2cpp" | "asar";
 }
 
 export interface Evidence {
@@ -122,6 +127,70 @@ export interface Brief {
   topFindings: { title: string; severity: SeverityName; confidence: Confidence }[];
 }
 
+export interface FileSignature {
+  state: "valid" | "broken" | "missing" | "unchecked";
+  signer?: string;
+  issuer?: string;
+  fingerprint?: string;
+  debug?: boolean;
+  selfMade?: boolean;
+  detail: string;
+}
+
+export interface AndroidApp {
+  archive: string;
+  packageName?: string;
+  label?: string;
+  version?: string;
+  minSdk?: number;
+  targetSdk?: number;
+  split?: string;
+  application?: string;
+  permissions: { name: string; title: string; level: "sensitive" | "notable" | "ordinary" | "other" }[];
+  components: { type: string; name: string; exported: boolean; enabled: boolean; permission?: string; actions: string[]; starts?: string }[];
+  features: string[];
+  meta: Record<string, string>;
+  signature?: FileSignature;
+}
+
+export interface Program {
+  id: string;
+  format: "windows" | "elf";
+  type: string;
+  architecture: string;
+  size: number;
+  component?: string;
+  version: Record<string, string>;
+  signature?: FileSignature;
+  libraries: { name: string; functions: number; names: string[] }[];
+  imports: number;
+  exports: number;
+  exported: string[];
+  sections: { name: string; size: number; entropy: number; executable: boolean }[];
+  attached: number;
+  built: string[];
+  packed?: string;
+  administrator: boolean;
+  early: boolean;
+  runtime?: string;
+  references: string[];
+  notes: string[];
+}
+
+export interface Game {
+  engine?: string;
+  version?: string;
+  backend?: string;
+  classes: number;
+  functions: number;
+  texts: number;
+  libraryTypes: number;
+  assemblies: string[];
+  headset: string[];
+  loaders: string[];
+  notes: string[];
+}
+
 export interface Summary extends Brief {
   path: string;
   classes: ClassRow[];
@@ -132,6 +201,9 @@ export interface Summary extends Brief {
   failures: { id: string; stage: string; reason: string; limit: boolean }[];
   anomalies: { kind: string; entry?: string; detail: string }[];
   observed: { api: Record<string, number>; classVersions: Record<string, number> };
+  apps: AndroidApp[];
+  programs: Program[];
+  game?: Game | null;
 }
 
 export interface ClassDetail {
@@ -139,6 +211,7 @@ export interface ClassDetail {
   archive: string;
   name: string;
   kind: string;
+  language: Language;
   major: number;
   access: string;
   superName?: string;
@@ -169,7 +242,7 @@ export interface Source {
 
 export interface Bytecode {
   text: string;
-  /** method, descriptor, bytecode offset (-1 for the declaration), line */
+  /** method, descriptor, offset (-1 for the declaration), line */
   anchors: [string, string, number, number][];
 }
 

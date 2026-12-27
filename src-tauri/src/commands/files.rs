@@ -37,8 +37,8 @@ pub async fn pick_path(
         } else {
             Kind::Open(&[
                 (
-                    "Java archives and classes",
-                    "*.jar;*.zip;*.class;*.litemod;*.disabled",
+                    "Java, Windows and Android files",
+                    "*.jar;*.zip;*.class;*.litemod;*.disabled;*.exe;*.dll;*.scr;*.apk;*.xapk;*.apks;*.apkm;*.obb;*.dex;*.so;*.asar",
                 ),
                 ("All files", "*.*"),
             ])
@@ -397,13 +397,25 @@ pub async fn export_sources(
             std::fs::create_dir(&base)?;
             Output::Folder(base)
         };
-        let extension = if zip { "java" } else { "java.txt" };
+        let extension = if zip { "" } else { ".txt" };
+        let sharp: HashSet<&str> = summary["classes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| c["language"] == "dotnet" || c["language"] == "il2cpp")
+            .filter_map(|c| c["id"].as_str())
+            .collect();
         let both = !clean.units.is_empty();
         let mut plain = Tree::new(if both { "as-recovered" } else { "" }, extension);
         let mut cleaned = Tree::new(if compact { "" } else { "cleaned" }, extension);
         let mut written = 0;
         let mut failed = Vec::new();
         for class in ids {
+            let language = if sharp.contains(class.as_str()) {
+                "cs"
+            } else {
+                "java"
+            };
             let better = clean.units.get(&class);
             let better = better.and_then(|(path, text)| Some((path.as_str(), text.as_deref()?)));
             let source = match better {
@@ -412,13 +424,13 @@ pub async fn export_sources(
             };
             let text = source.as_ref().and_then(|s| s["text"].as_str());
             if let Some(text) = text.filter(|_| !compact || !both) {
-                plain.write(&mut output, &class, text)?;
+                plain.write(&mut output, &class, language, text)?;
             }
             let best = better.or(text.map(|t| (class.as_str(), t)));
             match best {
                 Some((path, text)) => {
                     if both {
-                        cleaned.write(&mut output, path, text)?;
+                        cleaned.write(&mut output, path, language, text)?;
                     }
                     written += 1;
                 }
@@ -473,8 +485,18 @@ impl Tree {
         }
     }
 
-    fn write(&mut self, output: &mut Output, class: &str, text: &str) -> Result<()> {
-        let path = source_path(class, self.extension, &mut self.used);
+    fn write(
+        &mut self,
+        output: &mut Output,
+        class: &str,
+        language: &str,
+        text: &str,
+    ) -> Result<()> {
+        let path = source_path(
+            class,
+            &format!("{language}{}", self.extension),
+            &mut self.used,
+        );
         output.write(&Path::new(self.folder).join(path), text)
     }
 }

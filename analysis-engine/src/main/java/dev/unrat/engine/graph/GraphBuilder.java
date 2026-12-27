@@ -60,6 +60,17 @@ public final class GraphBuilder {
         if (owner.startsWith("net/minecraft/") || owner.startsWith("com/mojang/")) return "Minecraft";
         if (owner.startsWith("net/fabricmc/") || owner.startsWith("net/minecraftforge/") || owner.startsWith("net/neoforged/")
                 || owner.startsWith("org/quiltmc/") || owner.startsWith("org/spongepowered/")) return "Mod loader";
+        if (owner.startsWith("android/telephony/") || owner.startsWith("android/provider/")) return "Messages and contacts";
+        if (owner.startsWith("dalvik/system/") || owner.startsWith("System/Reflection/")) return "Reflection and loading";
+        if (owner.startsWith("android/net/") || owner.startsWith("android/webkit/") || owner.startsWith("System/Net/") || owner.startsWith("UnityEngine/Networking/")) return "Network";
+        if (owner.equals("ws2_32.dll") || owner.equals("winhttp.dll") || owner.equals("wininet.dll") || owner.equals("urlmon.dll")) return "Network";
+        if (owner.startsWith("System/IO/")) return "Filesystem";
+        if (owner.startsWith("System/Security/Cryptography/") || owner.equals("crypt32.dll") || owner.equals("bcrypt.dll")) return "Cryptography";
+        if (owner.startsWith("System/Diagnostics/Process")) return "Process";
+        if (owner.startsWith("Microsoft/Win32/")) return "Registry";
+        if (owner.startsWith("android/")) return "Android";
+        if (owner.startsWith("UnityEngine/")) return "Unity";
+        if (owner.endsWith(".dll")) return "Windows";
         if (owner.equals("java/lang/Runtime") || owner.startsWith("java/lang/Process")) return "Process";
         if (owner.startsWith("java/net/") || owner.startsWith("javax/net/") || owner.startsWith("java/nio/channels/Socket")
                 || owner.startsWith("io/netty/") || owner.startsWith("okhttp3/") || owner.startsWith("org/apache/http/")) return "Network";
@@ -109,7 +120,7 @@ public final class GraphBuilder {
     }
 
     private void packages(String root) {
-        List<ClassInfo> in = inv.all().stream().filter(c -> c.archive.isEmpty() || inv.classes.size() < 4000)
+        List<ClassInfo> in = inv.all().stream().filter(c -> c.archive.isEmpty() || !c.language.equals("java") || inv.classes.size() < 4000)
                 .filter(c -> root.isEmpty() || ClassInfo.packageOf(c.name).equals(root) || c.name.startsWith(root + "/")).toList();
         // Use the deepest grouping that still gives a readable number of packages.
         int depth = 1;

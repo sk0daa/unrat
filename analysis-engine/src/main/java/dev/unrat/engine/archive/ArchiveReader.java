@@ -63,6 +63,10 @@ public final class ArchiveReader implements Closeable {
         readDirectory();
     }
 
+    public ByteSource source() {
+        return source;
+    }
+
     public List<Entry> entries() {
         return entries;
     }
@@ -228,6 +232,16 @@ public final class ArchiveReader implements Closeable {
     public byte[] head(Entry e, int length) throws IOException {
         if (e.encrypted()) throw new ArchiveException("Entry is encrypted");
         return expand(e, length, false);
+    }
+
+    /** The content of an entry that is stored without compression, read in place, or null for any other entry. */
+    public ByteSource stored(Entry e) throws IOException {
+        if (e.method() != 0 || e.encrypted()) return null;
+        long local = base + e.localOffset();
+        byte[] header = source.read(local, 30);
+        if (i32(header, 0) != LOC) return null;
+        long data = local + 30 + u16(header, 26) + u16(header, 28);
+        return e.compressedSize() < 0 || e.compressedSize() > source.size() - data ? null : ByteSource.slice(source, data, e.compressedSize());
     }
 
     private byte[] expand(Entry e, int limit, boolean strict) throws IOException {

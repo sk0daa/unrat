@@ -73,8 +73,13 @@ export function buildTree(inv: Summary, filter: TreeFilter, text: string, matche
   }
   if (!matches) {
     const nestedIds = new Set(inv.nested.filter((n) => !n.error).map((n) => n.id));
+    const coded = new Set(inv.nested.filter((n) => n.kind !== "archive").map((n) => n.id));
     for (const r of inv.resources) {
-      if (!accepts(filter, null, r.archive) || (needle && !r.path.toLowerCase().includes(needle)) || nestedIds.has(r.id)) continue;
+      if (!accepts(filter, null, r.archive) || (needle && !r.path.toLowerCase().includes(needle)) || nestedIds.has(r.id)) {
+        // Programs and app code show up as folders of their classes. Their bytes stay reachable below.
+        if (coded.has(r.id) && accepts(filter, null, r.archive) && !needle) folder(`${r.id}!`).children.push({ id: `r:${r.id}`, type: "resource", label: "File content", ref: r.id, children: [], resource: r });
+        continue;
+      }
       parentOf(r.id).children.push({ id: `r:${r.id}`, type: "resource", label: simpleName(r.path), ref: r.id, children: [], resource: r });
     }
   }
@@ -90,11 +95,14 @@ export function buildTree(inv: Summary, filter: TreeFilter, text: string, matche
       n.ref = only.ref;
       n.children = only.children;
     }
-    n.children.sort((a, b) => order[a.type] - order[b.type] || a.label.localeCompare(b.label));
+    n.children.sort((a, b) => order[a.type] - order[b.type] || a.label.localeCompare(b.label, undefined, { numeric: true }));
     for (const c of n.children) n.severity = worse(n.severity, c.severity);
     return code;
   };
   finish(root);
+  // A program that was opened by itself is not inside of anything.
+  const only = root.children[0];
+  if (root.children.length === 1 && only!.type === "archive" && only!.label === root.label) root.children = only!.children;
   return root;
 }
 

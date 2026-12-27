@@ -77,7 +77,7 @@ function ClassPanel({ inv, id }: { inv: Investigation; id: string }) {
         <>
           <Section title="Class">
             <Facts rows={[
-              ["Kind", detail.kind], ["Modifiers", detail.access], ["Class version", javaVersion(detail.major)], ["Source file", detail.sourceFile], ["Size", bytes(detail.size)],
+              ["Kind", detail.kind], ["Modifiers", detail.access], ["Class version", detail.language === "java" && javaVersion(detail.major)], ["Source file", detail.sourceFile], ["Size", bytes(detail.size)],
               ["Extends", detail.superName && <ClassLink inv={inv} name={detail.superName} />],
               ["Implements", detail.interfaces.length > 0 && detail.interfaces.map((i) => <ClassLink key={i} inv={inv} name={i} />)],
               ["Annotations", detail.annotations.length > 0 && detail.annotations.map((a) => <span key={a} className="block truncate" title={typeName(a)}>{simpleName(typeName(a).replaceAll(".", "/"))}</span>)],

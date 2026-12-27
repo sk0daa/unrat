@@ -85,6 +85,99 @@ th{font-weight:550;color:#5c5c66;width:190px}thead th{width:auto}
 .warn{background:#fdf6e8;border:1px solid #ecd9ae;border-radius:6px;padding:10px 14px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:4px 0}
 footer{margin-top:40px;color:#5c5c66;font-size:12px}@media print{main{padding:0;max-width:none}h2{break-after:avoid}}";
 
+fn signature(o: &mut String, s: &Value) {
+    if !s.is_object() {
+        return;
+    }
+    let state = match s["state"].as_str().unwrap_or_default() {
+        "valid" => "Unchanged since it was signed",
+        "broken" => "Does not match the content",
+        "missing" => "Not signed",
+        _ => "Not checked",
+    };
+    let key = if s["debug"] == true {
+        ", with a public test key"
+    } else {
+        ""
+    };
+    row(o, "Signature", format!("{state}{key}"));
+    row(o, "Signed by", t(&s["signer"]));
+    row(o, "Certificate", t(&s["fingerprint"]));
+}
+
+/// Android apps, games and programs, as far as the file holds any.
+fn contents(o: &mut String, r: &Value) {
+    let game = &r["game"];
+    if game.is_object() {
+        o.push_str("<h2>Game</h2><table>");
+        row(
+            o,
+            "Engine",
+            format!("{} {}", t(&game["engine"]), t(&game["version"]))
+                .trim()
+                .to_owned(),
+        );
+        row(o, "VR", t(&game["headset"]));
+        row(o, "Game code", t(&game["backend"]));
+        row(o, "Mod loaders", t(&game["loaders"]));
+        row(o, "Limits", t(&game["notes"]));
+        o.push_str("</table>");
+    }
+    for a in list(&r["apps"]) {
+        let _ = write!(o, "<h2>Android app: {}</h2><table>", t(&a["label"]));
+        row(o, "Package", t(&a["packageName"]));
+        row(o, "Version", t(&a["version"]));
+        signature(o, &a["signature"]);
+        for (level, title) in [
+            ("sensitive", "Sensitive permissions"),
+            ("notable", "Notable permissions"),
+        ] {
+            let asked: Vec<String> = list(&a["permissions"])
+                .iter()
+                .filter(|p| p["level"] == level)
+                .map(|p| format!("{} <code>{}</code>", t(&p["title"]), t(&p["name"])))
+                .collect();
+            row(o, title, asked.join("<br>"));
+        }
+        let starts: Vec<String> = list(&a["components"])
+            .iter()
+            .filter(|c| c["starts"].is_string())
+            .map(|c| format!("{}: <code>{}</code>", t(&c["starts"]), t(&c["name"])))
+            .collect();
+        row(o, "Starts by itself when", starts.join("<br>"));
+        o.push_str("</table>");
+    }
+    let programs = list(&r["programs"]);
+    if let [p] = programs {
+        o.push_str("<h2>Program</h2><table>");
+        row(o, "Type", t(&p["type"]));
+        row(o, "Made for", t(&p["architecture"]));
+        row(o, "Built with", t(&p["built"]));
+        row(o, "Packed with", t(&p["packed"]));
+        signature(o, &p["signature"]);
+        o.push_str("</table>");
+    } else if !programs.is_empty() {
+        o.push_str("<h2>Programs and compiled libraries</h2><table><thead><tr><th>File</th><th>Type</th><th>Signed by</th></tr></thead>");
+        for p in programs.iter().take(100) {
+            let _ = write!(
+                o,
+                "<tr><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+                t(&p["id"]),
+                t(&p["type"]),
+                t(&p["signature"]["signer"])
+            );
+        }
+        o.push_str("</table>");
+        if programs.len() > 100 {
+            let _ = write!(
+                o,
+                "<p>{} more in the JSON report.</p>",
+                programs.len() - 100
+            );
+        }
+    }
+}
+
 pub fn render(r: &Value) -> String {
     let mut o = String::with_capacity(64 << 10);
     let file = &r["file"];
@@ -93,7 +186,7 @@ pub fn render(r: &Value) -> String {
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\
          <title>UNRAT report: {name}</title><style>{STYLE}</style></head><body><main>\
-         <header><div class=\"brand\">UNRAT / MINECRAFT FORENSICS</div><h1>{name}</h1><code>SHA-256 {sha}</code></header>",
+         <header><div class=\"brand\">UNRAT / FORENSIC REPORT</div><h1>{name}</h1><code>SHA-256 {sha}</code></header>",
         name = t(&file["name"]),
         sha = t(&file["sha256"]),
     );
@@ -125,7 +218,7 @@ pub fn render(r: &Value) -> String {
     );
     row(&mut o, "Methods", t(&c["methods"]));
     row(&mut o, "Resources", t(&c["resources"]));
-    row(&mut o, "Nested archives", t(&c["nested"]));
+    row(&mut o, "Nested files", t(&c["nested"]));
     row(&mut o, "Report created", t(&r["generated"]));
     row(
         &mut o,
@@ -141,11 +234,15 @@ pub fn render(r: &Value) -> String {
     let m = &r["metadata"];
     if !list(&m["mods"]).is_empty() || !list(&m["entrypoints"]).is_empty() {
         o.push_str("<h2>Declared metadata</h2><p>Written by the file's author and not verified.</p><table>");
-        row(&mut o, "Loaders", t(&m["loaders"]));
+        row(&mut o, "Kind", t(&m["loaders"]));
         for x in list(&m["mods"]) {
             row(
                 &mut o,
-                "Mod",
+                match x["loader"].as_str() {
+                    Some("android") => "App",
+                    Some("windows") => "Program",
+                    _ => "Mod",
+                },
                 format!(
                     "{} <code>{}</code> {}",
                     t(&x["name"]),
@@ -164,6 +261,8 @@ pub fn render(r: &Value) -> String {
         row(&mut o, "Entrypoints", entries.join("<br>"));
         o.push_str("</table>");
     }
+
+    contents(&mut o, r);
 
     let findings = list(&r["findings"]);
     let _ = write!(o, "<h2>Findings ({})</h2>", findings.len());
@@ -192,7 +291,7 @@ pub fn render(r: &Value) -> String {
             for e in evidence.iter().take(12) {
                 let place = match (e["method"].as_str(), e["offset"].as_u64()) {
                     (Some(m), Some(at)) => format!(
-                        " in {}.{} at bytecode offset {at}",
+                        " in {}.{} at offset {at}",
                         class_name(&e["className"]),
                         esc(m)
                     ),

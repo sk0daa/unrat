@@ -1,7 +1,16 @@
-import type { AppError, Priority, SeverityName } from "@/types";
+import type { AppError, Language, Priority, SeverityName } from "@/types";
 
-const LOADERS: Record<string, string> = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", quilt: "Quilt" };
+const LOADERS: Record<string, string> = { fabric: "Fabric", forge: "Forge", neoforge: "NeoForge", quilt: "Quilt", android: "Android app", windows: "Windows program" };
 export const loaderNames = (ids: string[] = []) => ids.map((l) => LOADERS[l] ?? l).join(", ");
+
+/** What the two views of a class are called. Without a second name there is only one view. */
+export const CODE: Record<Language, { source: string; exact?: string; hint: string }> = {
+  java: { source: "Java", exact: "Bytecode", hint: "Recovered from bytecode by Vineflower. It can differ from the original source." },
+  android: { source: "Java", exact: "Bytecode", hint: "Converted from Android code and recovered by Vineflower. It can differ from the original source." },
+  dotnet: { source: "C#", exact: "IL", hint: "Written back from the compiled .NET code. It can differ from the original source." },
+  il2cpp: { source: "Outline", hint: "Names only. The code itself was compiled to machine code." },
+  native: { source: "Listing", hint: "" },
+};
 
 export const dots = (internal: string) => internal.replaceAll("/", ".");
 export const simpleName = (internal: string) => internal.slice(internal.lastIndexOf("/") + 1);
@@ -39,7 +48,7 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
 };
 
 export const STAGE_LABEL: Record<string, string> = {
-  hashing: "Calculating SHA-256", enumerating: "Reading archive entries", parsing: "Reading classes", findings: "Evaluating findings",
+  hashing: "Calculating SHA-256", enumerating: "Reading archive entries", parsing: "Reading classes", code: "Reading programs and app code", findings: "Evaluating findings",
   decompiling: "Recovering source", cleaning: "Undoing obfuscation", scanning: "Scanning folder",
 };
 

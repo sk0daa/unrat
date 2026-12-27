@@ -229,7 +229,7 @@ export const useWorkspace = create<State>((set, get) => {
       const inv = current();
       const row = inv?.classes.get(id);
       if (!inv || !row) return;
-      const mode = o.mode ?? (row.status === "ok" ? "java" : "bytecode");
+      const mode = o.mode ?? (row.status === "ok" && row.language !== "native" ? "java" : "bytecode");
       const options = { ...o };
       if (options.target && !options.target.owner) options.target = { ...options.target, owner: row.name };
       openTab({ id: `c:${id}`, kind: "class", ref: id, title: simpleName(row.name), mode }, options);

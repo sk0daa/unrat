@@ -1,5 +1,6 @@
 package dev.unrat.engine;
 
+import dev.unrat.engine.android.BinaryXml;
 import dev.unrat.engine.archive.FileKind;
 import dev.unrat.engine.bytecode.BytecodePrinter;
 import dev.unrat.engine.decompiler.SourceDecompiler;
@@ -39,7 +40,7 @@ final class Views {
     private static final int HEX_PAGE = 4096;
 
     record ClassRow(String id, String archive, String name, String kind, String access, int methods, int fields, String status,
-                    String severity, int findings, boolean entrypoint, boolean mixin) {}
+                    String severity, int findings, boolean entrypoint, boolean mixin, String language) {}
 
     static Map<String, Object> summary(Investigation inv) {
         Map<String, Object> m = brief(inv);
@@ -63,7 +64,7 @@ final class Views {
             Finding.Severity s = worst.get(c.id);
             rows.add(new ClassRow(c.id, c.archive, c.name, c.kind(), BytecodePrinter.flags(c.access & 0xF7DF & ~0x0200, 'C').trim(),
                     c.methods.size(), c.fields.size(), c.status.name().toLowerCase(Locale.ROOT), s == null ? null : s.name(),
-                    count.getOrDefault(c.id, 0), entries.contains(c.id), mixins.contains(c.id)));
+                    count.getOrDefault(c.id, 0), entries.contains(c.id), mixins.contains(c.id), c.language.equals("java") ? null : c.language));
         }
         m.put("classes", rows);
         m.put("resources", inv.resources);
@@ -73,6 +74,9 @@ final class Views {
         m.put("failures", inv.failures);
         m.put("anomalies", inv.anomalies);
         m.put("observed", observed(inv));
+        m.put("apps", inv.apps);
+        m.put("programs", inv.programs);
+        m.put("game", inv.game);
         return m;
     }
 
@@ -123,7 +127,7 @@ final class Views {
         Map<String, String> prefixes = Map.of("net/fabricmc/", "Fabric API", "net/minecraftforge/", "Forge API", "net/neoforged/", "NeoForge API",
                 "org/quiltmc/", "Quilt API", "org/spongepowered/asm/", "Mixin", "net/minecraft/", "Minecraft");
         for (ClassInfo c : inv.all()) {
-            versions.merge(c.major, 1, Integer::sum);
+            if (c.language.equals("java")) versions.merge(c.major, 1, Integer::sum);
             Set<String> seen = new HashSet<>();
             for (String r : c.references) {
                 for (var e : prefixes.entrySet()) if (r.startsWith(e.getKey()) && seen.add(e.getKey())) api.merge(e.getValue(), 1, Integer::sum);
@@ -142,6 +146,7 @@ final class Views {
         m.put("archive", c.archive);
         m.put("name", c.name);
         m.put("kind", c.kind());
+        m.put("language", c.language);
         m.put("major", c.major);
         m.put("access", BytecodePrinter.flags(c.access & 0xF7DF & ~0x0200, 'C').trim());
         m.put("superName", c.superName);
@@ -184,7 +189,8 @@ final class Views {
     }
 
     static Map<String, Object> bytecode(Investigation inv, String id) throws IOException {
-        BytecodePrinter.Listing l = BytecodePrinter.print(inv.bytes(id), inv.require(id));
+        var text = inv.code.get(inv.require(id).id);
+        BytecodePrinter.Listing l = text != null ? text.listing() : BytecodePrinter.print(inv.bytes(id), inv.require(id));
         return Map.of("text", l.text(), "anchors", l.anchors().stream().map(a -> List.of(a.method(), a.desc(), a.offset(), a.line())).toList());
     }
 
@@ -195,6 +201,18 @@ final class Views {
         m.put("id", id);
         m.put("kind", r.kind());
         m.put("size", r.size());
+        if (!hex && r.kind().equals("axml") && r.size() < (32 << 20)) {
+            // Android stores XML files in a compiled form. This is what they say.
+            try {
+                String text = BinaryXml.print(BinaryXml.parse(inv.bytes(id)), inv.tables.get(r.archive()));
+                m.put("mode", "text");
+                m.put("text", text.length() > TEXT_PREVIEW ? text.substring(0, TEXT_PREVIEW) : text);
+                m.put("truncated", text.length() > TEXT_PREVIEW);
+                return m;
+            } catch (IOException | RuntimeException ex) {
+                // Damaged on purpose or by accident. The bytes can still be looked at.
+            }
+        }
         if (!hex && r.kind().equals("text")) {
             byte[] data = inv.head(id, TEXT_PREVIEW);
             m.put("mode", "text");

@@ -17,8 +17,14 @@ import "monaco-editor/features/stickyScroll/register";
 import "monaco-editor/features/unicodeHighlighter/register";
 import "monaco-editor/features/wordHighlighter/register";
 import "monaco-editor/features/wordOperations/register";
+import "monaco-editor/languages/definitions/bat/register";
+import "monaco-editor/languages/definitions/csharp/register";
 import "monaco-editor/languages/definitions/ini/register";
 import "monaco-editor/languages/definitions/java/register";
+import "monaco-editor/languages/definitions/javascript/register";
+import "monaco-editor/languages/definitions/lua/register";
+import "monaco-editor/languages/definitions/powershell/register";
+import "monaco-editor/languages/definitions/python/register";
 import "monaco-editor/languages/definitions/xml/register";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
@@ -160,11 +166,14 @@ export function documentModel(key: string, text: string, language: string): mona
   return monaco.editor.createModel(text, language, uri);
 }
 
+const SCRIPTS: Record<string, string> = { java: "java", cs: "csharp", js: "javascript", mjs: "javascript", cjs: "javascript", py: "python", pyw: "python", lua: "lua", ps1: "powershell", psm1: "powershell", bat: "bat", cmd: "bat" };
+
 export function languageOf(path: string, kind: string): string {
   if (/\.(json|json5|mcmeta|accesswidener\.json)$/i.test(path) || kind === "json") return "json";
   if (/\.(toml|properties|cfg|ini|conf|lang|mf)$/i.test(path) || kind === "manifest") return "ini";
   if (/\.(xml|html?|svg|fxml)$/i.test(path)) return "xml";
-  if (/\.java$/i.test(path)) return "java";
+  const script = SCRIPTS[/\.(\w+)$/.exec(path.toLowerCase())?.[1] ?? ""];
+  if (script) return script;
   return "plaintext";
 }
 

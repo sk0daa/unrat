@@ -9,9 +9,9 @@ import { useUi } from "@/stores/ui";
 
 const ACCENTS: [string, string][] = [["#D5D5DD", "Graphite"], ["#7799CC", "Blue"], ["#64AD89", "Green"], ["#D9A453", "Amber"], ["#C78F9E", "Rose"], ["#A59BCB", "Violet"]];
 const LIMITS: { key: keyof Limits; label: string; unit: string; fallback: number; min: number; max: number }[] = [
-  { key: "archiveMb", label: "Largest file to open", unit: "MB", fallback: 512, min: 1, max: 2048 },
-  { key: "entryMb", label: "Largest single entry", unit: "MB", fallback: 96, min: 1, max: 1024 },
-  { key: "expandedMb", label: "Total unpacked size", unit: "MB", fallback: 2048, min: 10, max: 16384 },
+  { key: "archiveMb", label: "Largest file to open", unit: "MB", fallback: 4096, min: 1, max: 8192 },
+  { key: "entryMb", label: "Largest single entry", unit: "MB", fallback: 512, min: 1, max: 1024 },
+  { key: "expandedMb", label: "Total unpacked size", unit: "MB", fallback: 4096, min: 10, max: 16384 },
   { key: "nesting", label: "Nested archive depth", unit: "levels", fallback: 4, min: 0, max: 8 },
   { key: "analysisSeconds", label: "Analysis time", unit: "seconds", fallback: 600, min: 10, max: 3600 },
   { key: "decompileSeconds", label: "Source recovery per class", unit: "seconds", fallback: 45, min: 5, max: 300 },

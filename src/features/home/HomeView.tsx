@@ -31,16 +31,16 @@ export function HomeView() {
           ) : (
             <>
               <FileArchive size={26} strokeWidth={1.3} className="mb-2 text-dim" />
-              <h1 className="text-base">Drop a JAR to analyse</h1>
+              <h1 className="text-base">Drop a JAR, EXE or APK to inspect</h1>
               <button type="button" className="text-xs text-dim underline underline-offset-2 hover:text-text" onClick={() => void openDialog()}>or browse your computer</button>
-              <p className="mt-3 text-2xs text-dim">Fabric, Forge, NeoForge and Quilt mods, client JARs, ZIP archives and .class files</p>
+              <p className="mt-3 text-2xs text-dim">Minecraft mods and clients, Windows programs and DLLs, Android and VR apps, game folders as ZIP</p>
               <p className="text-2xs text-dim">Files are read, never run, and stay on this computer.</p>
             </>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void openDialog()}>Open archive</Button>
-          <Button onClick={() => set({ view: "compare" })}>Compare archives</Button>
+          <Button onClick={() => void openDialog()}>Open file</Button>
+          <Button onClick={() => set({ view: "compare" })}>Compare files</Button>
           <Button onClick={() => set({ view: "recovery" })}>Scan mods folder</Button>
           <Button onClick={() => set({ view: "history" })}>Open previous investigation</Button>
         </div>

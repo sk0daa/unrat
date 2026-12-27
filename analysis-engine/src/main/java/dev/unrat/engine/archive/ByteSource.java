@@ -18,6 +18,22 @@ public interface ByteSource extends Closeable {
     @Override
     default void close() throws IOException {}
 
+    /** A part of another source. Closing it leaves the other source open. */
+    static ByteSource slice(ByteSource source, long offset, long length) {
+        return new ByteSource() {
+            @Override
+            public long size() {
+                return length;
+            }
+
+            @Override
+            public byte[] read(long position, int count) throws IOException {
+                if (position < 0 || count < 0 || position > length - count) throw new EOFException("Read outside archive bounds");
+                return source.read(offset + position, count);
+            }
+        };
+    }
+
     static ByteSource of(byte[] data) {
         return new ByteSource() {
             @Override

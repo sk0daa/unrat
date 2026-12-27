@@ -10,7 +10,7 @@ import java.io.PrintStream;
 public final class Main {
     private Main() {}
 
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
 
     public static void main(String[] args) throws IOException {
         OutputStream protocol = new FileOutputStream(FileDescriptor.out);

@@ -72,6 +72,7 @@ public final class Deobfuscator implements Opcodes, SourceDecompiler.Classes {
         Map<String, Boolean> numbered = new HashMap<>();
         List<String> unset = new ArrayList<>();
         for (ClassInfo c : inv.all()) {
+            if (inv.code.containsKey(c.id)) continue;
             cancel.check();
             if (c.status == ClassInfo.Status.OK) survey(c, constants, unset, numbered);
         }
